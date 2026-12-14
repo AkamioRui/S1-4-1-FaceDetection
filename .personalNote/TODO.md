@@ -12,17 +12,22 @@
     - pick a random point in the kernel, generate as much othrogonal neighbor, using derivative
         - you will discover, the derivative of that cell will just be a vector dotted with the input pixel (albeit, the vector will change depending on the location, to account for the unlinearity) so =0 ment it lost at most 1 dimension [1]
 - the `xyTest` experiment show that the convultion can only approximate 
-    - it approximate by deviding the input space into region using plane, then each plane will be evaluated by a linear function. 
-    - it's approximation is pointwise continuous
-    - given that approximating a circle using a line will take many linear function, but just 1 circle function. what if there is a model that can interpret a weight classify it into a list of handmade function
+    - it approximate by deviding the input space into linear region using plane
+    - it is pointwise continuous
+    - `try non convex function`
+    - given that approximating a circle using a line will take many linear function, but just 1 circle function. `what if there is a model that can interpret a weight classify it into a list of handmade function`
         - but this list of function will take more than just 2 input. should be a simple function that is hard to have linear approximation
-    - while that l[n+1] will have subdivision decided by l[n], can you construct a function that
+    - while that l[n+1] will have subdivision decided by l[n], can you `construct an arbitrary function` that
         - have any arbitratry direction per region
         - as long as it is continous
+    - for a given sum(channel*depth), the most region seemed to be using `channel ~2.71(e)`, why isnt this optimal?
 - smoother model
     - try gaussian `blur the model`, making the derivative view a smoother version of the real model that still keep the location of the minimum the same. do this `only whenever adam changes` direction to 
     - 
 - find the dot product of the gradient with the previous one, to give an overview of how smooth the function is
+- consider for a single data point, the function of the loss will be L(all weight and bias), try to visualize this function (try only 1 or 2 variable).
+    - now for multiple dataset, it just sum the loss, so stack L() a lot. then try to visualize this 
+    - how does it change as more data point are added? and what can you say about the smoothness? 
 # small model experiment
 - have a model take (x,y) and try to guess if it will be true or not, the condition for true can be inside a circle r=3, 
 
@@ -41,6 +46,3 @@ next block, try to detect a combination of the previous block feature
 
     following this, the first block output will have line for each angle at different channel, that means you can pass it to a block with less channel so that it encodes it into degrees and possibly length
 
-# literature review
-Hanin & Rolnick, “Complexity of Linear Regions in Deep Networks” (2019), and “Deep ReLU Networks Have Surprisingly Few Activation Patterns” (2019). These characterize every activation pattern (linear region) per layer across the whole input space.
-Montúfar et al., “On the Number of Linear Regions of Deep Neural Networks” (2014).

@@ -20,7 +20,7 @@
     - whenever a tensor receive a tensor op, `autograd graph` record it, for the purpose of calcualting the gradient
     - `detach()` remove *grad_fn*
 # tensor op
-- class.`einsum`('ab,ac->bc',A,B). A_ab, B_ac, sum along a (the first dimension of both)
+- `tensor` always allocate its own storage, `as_tensor` will use a reference when possible
 
 - `repeat_interleave` [[1,2],[3,4]] along dim1 -> [[1,2],[1,2],[3,4],[3,4]]
 - `repeat` [[1,2],[3,4]] along dim1 -> [[1,2],[3,4],[1,2],[3,4]]
@@ -32,6 +32,9 @@
 - `reshape` iterate from the highest dimension.
     - (dim1,dim2,dim3), exhaust dim3 first, then dim2, etc
 
+- `toList` turn a tensor into a list of float 
+- `item` turn 1*1 tensor into a float 
+- `einsum`('ab,ac->bc',A,B). A_ab, B_ac, sum along a (the first dimension of both)
 # model creation
 ```py
 class MyModel(nn.Module): 

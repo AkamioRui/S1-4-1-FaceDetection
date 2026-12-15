@@ -1,3 +1,7 @@
+from concurrent.futures import thread
+from csv import Error
+
+from sympy import Line
 import torch
 torch.set_default_device(torch.accelerator.current_accelerator())
 torch.set_default_dtype(torch.float64)
@@ -26,16 +30,20 @@ from matplotlib import pyplot as plt
         # for each initial w and b
             # for each pair of perpendicular line in a set
 
-class Linear_2(torch.Tensor):
+class Linear_ReLU_2:
     """
     tensor representing ax+by-c as [a,b,c]
+    Args:
+        WnB(tensor(3,)):
     """
     ############### formality (creation and visual) ###############
-    def __new__(cls,WnB):
-        obj = torch.as_tensor(WnB)
-        assert obj.shape == (3,), f"{obj.shape=} should be (3,)"
-        
-        return obj.as_subclass(cls)
+    # def __new__(cls,WnB):
+    #     obj = torch.as_tensor(WnB)
+    #     assert obj.shape == (3,), f"{obj.shape=} should be (3,)"    
+    #     return obj.as_subclass(cls)
+    def __init__(self,WnB):
+        self.linear = torch.as_tensor(WnB)
+        assert self.linear.shape == (3,), f"{self.linear.shape=} should be (3,)"    
     def __call__(self,x:torch.Tensor):
         r"""
         tensor representing ax+by-c as [a,b,c]
@@ -46,20 +54,18 @@ class Linear_2(torch.Tensor):
             out(tensor(...,1)):  = (...,0)*a + (...,1)*b - c.
         """
         assert x.shape[-1] == 2, f"{x.shape=} should be (...,2)"
-
-        return (x @ self[0:2] - self[2]).as_subclass(torch.Tensor)
+        return (x @ self.linear[0:2] - self.linear[2])
     def __repr__(self):
-        return f"{self[0]}*x + {self[1]}*y - {self[2]}"
+        return f"{self.linear[0]}*x + {self.linear[1]}*y - {self.linear[2]}"
 # print("bad")
-# a = Linear_2([-1,4,6,3])
+# a = Linear_ReLU_2([-1,4,6,3])
 # print("good")
-# a = Linear_2([-1.,4.,6.])
+# a = Linear_ReLU_2([-1.,4.,6.])
 # b = a(torch.tensor([[2.,3.],[1.,2.]]))
 # print(f"{b=}") #tensor([4., 1.], device='cuda:0')
 
 
-class Region_2(torch.Tensor):
-
+class Region_2:
     """
     ordered list of vertices forming a convex region.
     (vertice i connects to i+1)
@@ -68,14 +74,12 @@ class Region_2(torch.Tensor):
     - an iterable that as_tensor can convert into tensor. dimension should be (>3,2)
     """
     ############### formality (creation and visual) ###############
-    @staticmethod
-    def __new__(cls,region):
-        data = torch.as_tensor(region)
-        assert data.shape[0] >= 3, f"{data.shape=} should be (>3,2)"
-        assert data.shape[1] == 2, f"{data.shape=} should be (>3,2)"
-        assert Region_2.isConvex(data), "list of vertex is not convex"
+    def __init__(self,region):
+        self.region = torch.tensor(region)
+        assert self.region.shape[0] >= 3, f"{self.region.shape=} should be (>3,2)"
+        assert self.region.shape[1] == 2, f"{self.region.shape=} should be (>3,2)"
+        assert Region_2.isConvex(self.region), "list of vertex is not convex"
 
-        return data.as_subclass(cls)
     @staticmethod
     def isConvex(region:torch.Tensor):
         cur_dir = (region[1,:]-region[0,:]).squeeze()
@@ -93,16 +97,25 @@ class Region_2(torch.Tensor):
         return True
     
     def __repr__(self):
-        return f"R = {','.join([x.tolist().__repr__() for x in self])}"
+        return f"R = {','.join([x.tolist().__repr__() for x in self.region])}"
     def plot(self):
         """
         call showPlot instead
         
         this is a protected function, used for defining plot for children.
         """
+        # # move the points a bit closer so that overlapping lines are visible.
+        # region = self.region
+        # center = region.sum(0,keepdim=True)/float(region.shape[0])
+        # shift = center - region 
+        # shift = shift/ (shift *shift ).sum(1,keepdim=True) * 0.1
+        # points = region + shift
+        # points = torch.cat([points[:,:],points[0:1,:]]) 
+
+        points = torch.cat([self.region[:,:],self.region[0:1,:]]) 
         plt.plot(
-            torch.cat([self[:,0],self[0:1,0]]).to(device="cpu"),
-            torch.cat([self[:,1],self[0:1,1]]).to(device="cpu"),
+            points[:,0].to(device="cpu"),
+            points[:,1].to(device="cpu"),
             '-o'
         )
     def showPlot(self):
@@ -111,25 +124,109 @@ class Region_2(torch.Tensor):
         plt.show()
 
     ############### actuall move ###############
-    def __truediv__(self,linear:Linear_2):
+    def __truediv__(self,linear:Linear_ReLU_2)->list["Region_2"]:
+        # TODO generalize to any piecewise linear
         """
         devide the region into 2: region with linear(x)>=0 and linear(x)<=0
         if ... 
         """
-        # TODO finish description after code
-        # before return assert convex
-        # commit once done
-        pass
+        if isinstance(linear,Linear_ReLU_2):
+
+            # bacause it's ReLU
+            threshold = [0]
+
+            
+            subregion = [[] for _ in range(len(threshold)+1)]
+            # this is a `domain index`, 
+            # for visualization: domain idx for 3 domain -> [0],-1,[1],-2,[2]
+            # so idx=0 is for x < threshold[0]
+            # so idx=-1 is for x == threshold[0]
+            prev_idx = None 
+            prev_vertex = None 
+            for vertex in self.region:
+                vertex = vertex.unsqueeze(0)
+               
+                # get domain index
+                value = linear(vertex).item()
+                domain_idx = None
+                if value > threshold[-1] : domain_idx = len(threshold)
+                else:
+                    for t in range(len(threshold)):
+                        if value < threshold[t]: 
+                            domain_idx = t
+                            break
+                if domain_idx == None:
+                    for t in range(len(threshold)):
+                        if value == threshold[t]: domain_idx = -(t+1)
+                if domain_idx == None: raise Error(f"{value=} doesnt fall on any threshold")
+
+                
+
+                def append_atEdgeVertex(vertex,domain_idx):
+                    subregion[-domain_idx-1].append(vertex)
+                    subregion[-domain_idx].append(vertex) 
+                def append_inDomainVertex(vertex,domain_idx):
+                    subregion[domain_idx].append(vertex)
+                
+                # (only after second iteration) handle skipped edge vertex 
+                if prev_idx != None and prev_vertex != None: 
+                    # find the starting and ending index
+                    # for visualization: domain idx for 3 domain -> [0],-1,[1],-2,[2]
+                    if abs(prev_idx)-(0.5 if prev_idx<0 else 0) < abs(domain_idx)-(0.5 if domain_idx<0 else 0):
+                        start_idx = prev_idx
+                        end_idx = domain_idx
+                        prev_is_smaller = True
+                    else: 
+                        start_idx = domain_idx
+                        end_idx = prev_idx
+                        prev_is_smaller = False
+
+                    # convert idx into domain index for edge (idx<0) they need to cover 
+                    start_idx = -abs(start_idx)-1 # inclusive
+                    end_idx = -end_idx-1 if end_idx>0 else end_idx # exclusive
+
+
+                    
+                    # create & append vertex for each index
+                    # must be done from the closest to prev_vertex
+                    for edge_idx in range(start_idx,end_idx,-1)[::1 if prev_is_smaller else -1]:
+                        # find (a b)*(prev_vertex*(t) + vertex*(1-t)) -c = threshold
+                        t = (threshold[-edge_idx-1]-linear(vertex))/(linear(prev_vertex-vertex)+linear.linear[2])
+                        assert 0<=t and t<=1, f"{t=}"
+                                       
+                        append_atEdgeVertex(prev_vertex*(t) + vertex*(1-t),-edge_idx)
+
+                # handle current vertex
+                if domain_idx <0: append_atEdgeVertex(vertex,domain_idx) 
+                else: append_inDomainVertex(vertex,domain_idx)
+                # next rotation
+                prev_idx = domain_idx
+                prev_vertex = vertex
+
+            return [Region_2(torch.cat(x)) for x in subregion]
+            
+            
+        else: raise TypeError(f"{Region_2.__name__} instance is devided by {Linear_ReLU_2.__name__}, instead divisor is {type(linear)}")
+# print("bad data:")
+# a = Region_2([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]])
 # print("good data:")
 # a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
 # a.showPlot()
-# print("bad data:")
-# a = Region_2([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]])
+# print("split region:")
+a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
+l = Linear_ReLU_2([1.,-1.,0])
+b1,b2 = a/l
+plt.figure()
+b1.plot()
+b2.plot()
+plt.show()
+# TODO make plot() fill area
+# a.showPlot()
 
 
     
 
-# class LinearRegion_2(Region_2,Linear_2):
+# class LinearRegion_2(Region_2,Linear_ReLU_2):
 #     """
 #     vertex:Region_2, the region vertex
 #     linearF:torch.Tensor[1,3], [a,b,c] interpreted as a*x+b*y-c

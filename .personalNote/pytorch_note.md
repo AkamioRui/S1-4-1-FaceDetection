@@ -21,6 +21,11 @@
     - `detach()` remove *grad_fn*
 # tensor op
 - `tensor` always allocate its own storage, `as_tensor` will use a reference when possible
+- `clone` make a copy 
+- `to`.to is use to convert data type and change device. 
+    - input and weight need to have the `same datatype and at the same device`
+    - it modifies model inplace, but return a clone of a tensor
+- `amax` dim=(0,1) then it collapse dim0 and dim1
 
 - `repeat_interleave` [[1,2],[3,4]] along dim1 -> [[1,2],[1,2],[3,4],[3,4]]
 - `repeat` [[1,2],[3,4]] along dim1 -> [[1,2],[3,4],[1,2],[3,4]]
@@ -35,7 +40,21 @@
 - `toList` turn a tensor into a list of float 
 - `item` turn 1*1 tensor into a float 
 - `einsum`('ab,ac->bc',A,B). A_ab, B_ac, sum along a (the first dimension of both)
+
+# nn
+- `nn.functional.pad`*(tensor, (a1,b1,a2,b2,...), value=...)* make room in the tensor at the last dimension, a1 many before the first entry and b1 many after (...,3)->(...,a1+3+b1), the second to last based on a2 b2, etc. the empty room is filled by value
+- `nn.functional.normalize`
+- `nn.init.normal_`fill the tensor with normal random
+- `nn.init.kaiming_normal_`nn.init.normal_ that dynamically set its variance
+
+
 # model creation
+- *nn.Module* has overwrite __setattr__ so when you do self.attr1 = a Module, a Parameter, a Buffer; it will record in `self._modules`, `self._parameters`, `self._buffers`.
+- if not recorded. it became invisibel to the following:
+    - *parameters()*
+    - *to()*
+    - *apply()* 
+    - *state_dict()* 
 ```py
 class MyModel(nn.Module): 
 # nn.Module has overwrite some __...__ function such as __call__ and __init__. it also has other function such as .to()
@@ -53,10 +72,7 @@ class MyModel(nn.Module):
     def forward(self,x):
         # nn.Module.__call__(x) will run self.forward(x) at some point
 ```
-- `to()`.to is use to convert data type and change device. 
-    - input and weight need to have the `same datatype and at the same device`
-    - it modifies model inplace, but return a clone of a tensor
-- `clone()` make a copy 
+
 - `detach()` return a new object without grad, but still refrences the original data
 - `register_*_hook`
     - flow: 
@@ -70,7 +86,7 @@ class MyModel(nn.Module):
         - `with_kwargs` If False, hook won't get kwargs
         - `prepend` the hook will be run before other hook here, else after
     - return handle for hook, use `handle.remove` to remove
-- `amax()` dim=(0,1) then it collapse dim0 and dim1
+- `apply(f)`*f=function(module)* it applies f to every module (the whole graph) in it (children first)
 
 # training
 - calculate loss

@@ -3,6 +3,7 @@ import sys
 from matplotlib import pyplot as plt
 
 import torch
+import torchmetrics
 import torchvision
 import tqdm
 
@@ -53,8 +54,6 @@ class ResNet(torch.nn.Module):
         self.data_eval = torchvision.datasets.MNIST('myDataset',train=False,download=True,transform=tf)
         self.optimizer = torch.optim.Adam(self.parameters(),lr=1E-3)
         self.loss = torch.nn.CrossEntropyLoss(reduction='sum')
-
-        
                 
     def __call__(self,input:torch.Tensor)->torch.Tensor:
         result = input
@@ -65,14 +64,15 @@ class ResNet(torch.nn.Module):
         result = self.linear[-1](result)
         return result
         # TODO test __call__
-    def train(self,batch_size:int):
+    def trainModel(self,batch_size:int):
         """
         train for a single epoch
         """
-    
-        for data,target in torch.utils.data.DataLoader(self.data_train,batch_size):
+        dataloader = torch.utils.data.DataLoader(self.data_train,batch_size)
+        
+        for data,target in tqdm.tqdm(dataloader,desc="batch"):
             data = data.to(device=self.device,dtype=self.dtype)
-            target = target.to(device=self.device,dtype=self.dtype)
+            target = target.to(device=self.device)
 
             self.optimizer.zero_grad()
             pred = self(data)
@@ -81,17 +81,28 @@ class ResNet(torch.nn.Module):
             loss: torch.Tensor = self.loss(pred,target)
             loss.backward()
             self.optimizer.step()
-        return loss.item()
-    # acc = 95%-98%
-        # TODO need test
+        # acc = 95%-98%
         
-        pass
     def accuracy(self):
         # TODO get % accuracy from all eval dataset
+        
+        # self.eval()
+        with torch.no_grad():
+            for data, target in torch.utils.data.DataLoader(self.data_eval,len(self.data_eval)):
+            # for data, target in torch.utils.data.DataLoader(self.data_eval,3):
+                data:torch.Tensor = data.to(device=self.device,dtype=self.dtype)
+                target:torch.Tensor = target.to(device=self.device,dtype=self.dtype)
+
+                pred = self(data).argmax(1)
+                correct = (target == pred).sum()
+                total = target.shape[0]
+                return (correct/total).detach().item()
+        # self.train()
+
 ############### test ###############
 if __name__ == '__main__':
 
-    model = ResNet([20,20,20])
+    # model = ResNet([20,20,20])
 
     # # __init__ he-init
     # plt.figure(layout='constrained')
@@ -135,15 +146,31 @@ if __name__ == '__main__':
     # assert output.grad_fn 
     # print_gradFn(output.grad_fn)
 
-    loss_value = []
-    for _ in tqdm.tqdm(range(10)):
-        loss_value.append( model.train(300))
-    print(f"{loss_value=}")
+    # accuracy; % correct / all dataset
+    # print(f"{model.accuracy()=}")
+    
 
+    # train; loss should go down and acc should go up
+    # loss_value = []
+    # acc_value = []
 
+    # hook = [
+    #     model.loss.register_forward_hook(lambda m,i,o: loss_value.append(o.detach().item())),
+    #     model.loss.register_forward_hook(lambda m,i,o: acc_value.append(model.accuracy())),
+    # ]
+    # for _ in tqdm.tqdm(range(1),desc="epoch"):model.trainModel(1000)
+    # [h.remove() for h in hook]
 
-sys.exit()
-############### get dataset ###############
+    # plt.subplot(2,1,1)
+    # plt.title("acc")
+    # plt.plot(acc_value)
+
+    # plt.subplot(2,1,2)
+    # plt.title("loss")
+    # plt.plot(loss_value)
+
+    # plt.show()
+
 
 
 

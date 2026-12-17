@@ -5,13 +5,7 @@ from matplotlib import pyplot as plt
 
 import torch
 import torchvision
-from resTest_1model import ResNet
-
-# 1D test
-    # for each different hyperparameter model
-        # for 5 initial w and b
-            # for 100 line in a set
-# analyze layer by layer, each create a function: [range1]at+b, [range2]ct+d,
+from resTest_model import ResNet
 
 
 # 2D test
@@ -325,9 +319,3 @@ def get_map_2D(model:ResNet):
 
 
     pass
-
-
-# average Dist
-    # for 15 initial w and b
-        # done at init, and after 
-            # for 10000 points n(mean,var from MNIST)

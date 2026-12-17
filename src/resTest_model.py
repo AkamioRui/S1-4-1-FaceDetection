@@ -100,7 +100,7 @@ class ResNet(torch.nn.Module):
         # self.train()
 
 ############### test ###############
-if __name__ == '__main__':
+# if __name__ == '__main__':
 
     # model = ResNet([20,20,20])
 

@@ -7,6 +7,7 @@ from matplotlib import pyplot as plt
 from sympy import EX, Domain
 import torch
 import torchvision
+import tqdm
 from resTest_model import ResNet
 
 
@@ -259,14 +260,17 @@ class Region_2:
 
             result = []
             for x in subregion:
+                if len(x)==0:
+                    result.append(None)
+                    continue
                 # for when linear line only hits an edge or a vertex
                 value = linear(torch.stack(x,0))
                 isnotEmpty = ((value <0)  | (value >0)).any()
-                
-                if len(x) != 0 and isnotEmpty:
-                    result.append(Region_2(torch.cat(x)))
-                else:
-                    result.append(None) 
+                if not isnotEmpty: 
+                    result.append(None)
+                    continue
+                result.append(Region_2(torch.cat(x)))
+                     
             return result
         except Exception as e:
             e.add_note(f"division on {self.region}\nby{linear}")
@@ -277,15 +281,15 @@ class Region_2:
 # print("good data:")
 # a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
 # a.showPlot()
-print("split region:")
-a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
-l = Linear_2D([1.,-1.,0])
-b = a/l
-plt.figure()
-[_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
-plt.legend()
-plt.show()
-sys.exit()
+# print("split region:")
+# a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
+# l = Linear_2D([1.,-1.,0])
+# b = a/l
+# plt.figure()
+# [_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
+# plt.legend()
+# plt.show()
+# sys.exit()
 
 
 
@@ -386,7 +390,7 @@ def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
     region = Region_2(vertexes.permute(1,0))
 
     # generating applying other constraint
-    plt.figure(layout = "constrained")    
+    
     for k in range(in_dim):
         if region == None: raise ValueError("(impossible) region turns out to be 0")
         region,_ = region/Linear_2D([u[k].item(),v[k].item(),0.5])
@@ -394,12 +398,6 @@ def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
         _,region = region/Linear_2D([u[k].item(),v[k].item(),-0.5])
         if region == None: raise ValueError("(impossible) region turns out to be 0")
         
-        plt.subplot(4,4,k+1)
-        plt.title(f"{k}")
-        region.plot()
- 
-    plt.show()
-    
     return (region,hyperlinear)
 
 def get_LinearRegion_2D(model:ResNet,):
@@ -411,8 +409,7 @@ def prune_LinearRegion():
     pass
 
 if __name__ == "__main__":
-    for x in range(10):
-        region, hyperlinear= get_InitialRegion_2D(10)
-        print(f"{region=}")
-        print(f"{hyperlinear=}")
+    for x in tqdm.tqdm(range(100)):
+        region, hyperlinear= get_InitialRegion_2D(100)
+        
 

@@ -181,7 +181,8 @@ class Region_2:
         # threshold = [-0.1,0.2] fail
         threshold = [0] 
         try:
-            subregion = [[] for _ in range(len(threshold)+1)]
+            
+            subregion:list[list[torch.Tensor]] = [[] for _ in range(len(threshold)+1)]
 
             
             def getDomainIdx(vertex:torch.Tensor):
@@ -213,7 +214,7 @@ class Region_2:
                 domain_idx = getDomainIdx(vertex)
 
                 # print(f"{vertex};{domain_idx=}")
-                def append_atEdgeVertex(vertex,domain_idx):
+                def append_atEdgeVertex(vertex:torch.Tensor,domain_idx):
                     # print(f"-append edge {vertex};{domain_idx-1=}")
                     # print(f"-append edge {vertex};{domain_idx=}")
                     subregion[-domain_idx-1].append(vertex)
@@ -258,7 +259,11 @@ class Region_2:
 
             result = []
             for x in subregion:
-                if len(x) != 0:
+                # for when linear line only hits an edge or a vertex
+                value = linear(torch.stack(x,0))
+                isnotEmpty = ((value <0)  | (value >0)).any()
+                
+                if len(x) != 0 and isnotEmpty:
                     result.append(Region_2(torch.cat(x)))
                 else:
                     result.append(None) 
@@ -272,15 +277,15 @@ class Region_2:
 # print("good data:")
 # a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
 # a.showPlot()
-# print("split region:")
-# a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
-# l = Linear_2D([1.,-1.,0])
-# b = a/l
-# plt.figure()
-# [_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
-# plt.legend()
-# plt.show()
-
+print("split region:")
+a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
+l = Linear_2D([1.,-1.,0])
+b = a/l
+plt.figure()
+[_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
+plt.legend()
+plt.show()
+sys.exit()
 
 
 
@@ -392,8 +397,7 @@ def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
         plt.subplot(4,4,k+1)
         plt.title(f"{k}")
         region.plot()
-    print(f"{region=}")
-    print(f"{hyperlinear=}")
+ 
     plt.show()
     
     return (region,hyperlinear)
@@ -408,5 +412,7 @@ def prune_LinearRegion():
 
 if __name__ == "__main__":
     for x in range(10):
-        get_InitialRegion_2D(10)
+        region, hyperlinear= get_InitialRegion_2D(10)
+        print(f"{region=}")
+        print(f"{hyperlinear=}")
 

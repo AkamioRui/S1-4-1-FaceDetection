@@ -34,7 +34,7 @@ class ResNet(torch.nn.Module):
             *[torch.nn.Sequential(torch.nn.Linear(i,o),torch.nn.ReLU()) for i,o in in_out],
             torch.nn.Linear(channel[-1],out_features),
         ]) 
-        
+        """all node at inference is here (as a ModuleList)"""
 
         # he_init
         def he_init(m):
@@ -53,6 +53,7 @@ class ResNet(torch.nn.Module):
         self.data_train = torchvision.datasets.MNIST('myDataset',train=True,download=True,transform=tf)
         self.data_eval = torchvision.datasets.MNIST('myDataset',train=False,download=True,transform=tf)
         self.optimizer = torch.optim.Adam(self.parameters(),lr=1E-3)
+        """lr = 1E-3"""
         self.loss = torch.nn.CrossEntropyLoss(reduction='sum')
                 
     def __call__(self,input:torch.Tensor)->torch.Tensor:

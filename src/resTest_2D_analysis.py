@@ -1,4 +1,5 @@
 from csv import Error
+from math import inf, isinf
 import sys
 from typing import Sequence
 
@@ -241,12 +242,16 @@ class Region_2:
                     
                 # create & append vertex for each index
                 # must be done from the closest to prev_vertex
+                _={
+                    "linear(vertex)":linear(vertex),
+                    "linear(prev_vertex-vertex)+linear.linear[2]":linear(prev_vertex-vertex)+linear.linear[2]
+                }    
                 for edge_idx in range(start_idx,end_idx,-1)[::1 if prev_is_smaller else -1]:
                     # find (a b)*(prev_vertex*(t) + vertex*(1-t)) -c = threshold
-                    t = (threshold[-edge_idx-1]-linear(vertex))/(linear(prev_vertex-vertex)+linear.linear[2])
+                    t = (threshold[-edge_idx-1]-_["linear(vertex)"])/_["linear(prev_vertex-vertex)+linear.linear[2]"]
+                    if isinf(t): continue
                     assert 0<=t and t<=1, f"{t=}"
                     append_atEdgeVertex(prev_vertex*(t) + vertex*(1-t),edge_idx)
-                                    
 
                 # handle current vertex
                 if domain_idx <0: append_atEdgeVertex(vertex,domain_idx) 
@@ -281,15 +286,15 @@ class Region_2:
 # print("good data:")
 # a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
 # a.showPlot()
-# print("split region:")
-# a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
-# l = Linear_2D([1.,-1.,0])
-# b = a/l
-# plt.figure()
-# [_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
-# plt.legend()
-# plt.show()
-# sys.exit()
+print("split region:")
+a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
+l = Linear_2D([1.,-1.,0])
+b = a/l
+plt.figure()
+[_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
+plt.legend()
+plt.show()
+sys.exit()
 
 
 
@@ -400,8 +405,32 @@ def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
         
     return (region,hyperlinear)
 
-def get_LinearRegion_2D(model:ResNet,):
-    pass
+def get_LinearRegion_2D(model:ResNet)->list[list[list[tuple[Region_2,Linear_2D]]]]:
+    """
+    Returns:
+        list(list(layer_idx,output_idx)): each entry is list of (the region, and its linear function)
+    """
+    # init
+    result:list[list[list[tuple[Region_2,Linear_2D]]]] = []
+    for module in model.linear.modules():
+        if isinstance(module,torch.nn.Linear):
+            result.append([[] for _ in range(module.out_features)])
+
+    # main process
+    previous_hyperlayer = [(get_InitialRegion_2D(3))]
+    print(previous_hyperlayer)
+    # previous_hyperlayer = [(get_InitialRegion_2D(784))]
+    
+    # for layer in result:
+    #     for nodes in layer:
+    #         for region,
+            
+
+
+    return result
+
+
+    
 def prune_LinearRegion():
     """
     merge neighboring LinearRegion that 
@@ -409,7 +438,9 @@ def prune_LinearRegion():
     pass
 
 if __name__ == "__main__":
-    for x in tqdm.tqdm(range(100)):
-        region, hyperlinear= get_InitialRegion_2D(100)
+    # for x in tqdm.tqdm(range(100)):
+    get_LinearRegion_2D(ResNet([3,3,3]))
+    
+    
         
 

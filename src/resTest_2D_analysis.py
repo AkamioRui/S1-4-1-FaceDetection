@@ -1,8 +1,10 @@
+from csv import Error
 import sys
 from typing import Sequence
 
 from matplotlib import pyplot as plt
 
+from sympy import EX, Domain
 import torch
 import torchvision
 from resTest_model import ResNet
@@ -15,22 +17,65 @@ from resTest_model import ResNet
 
 
 
-class Linear_ReLU_2:
+class HyperLinear_2D:
     """
-    tensor representing ax+by-c as [a,b,c]
+    tensor(N,3) representing a series of ax+by-c as [[a,b,c],...] 
     Args:
-        WnB(tensor(3,)):
+        WnB: N is arbitrary number
     """
     ############### formality (creation and visual) ###############
-    def __init__(self,WnB:Sequence[float]|torch.Tensor|"Linear_ReLU_2"):
+    def __init__(self,WnB:Sequence[Sequence[float]]|torch.Tensor|"HyperLinear_2D"):
         # clone
-        if isinstance(WnB,Linear_ReLU_2): 
+        if isinstance(WnB,HyperLinear_2D): 
             self.linear = WnB.linear.clone().detach()
             return
         # actual init
         if isinstance(WnB,torch.Tensor): 
             self.linear = WnB.clone()
         else: 
+            self.linear = torch.tensor(WnB)
+        assert self.linear.shape.__len__() == 2, f"{self.linear.shape=} should be (N,3)"    
+        assert self.linear.shape[1] == 3, f"{self.linear.shape=} should be (N,3)"    
+    def __call__(self,x:torch.Tensor):
+        r"""
+        tensor(N,3) representing a series of ax+by-c as [[a,b,c],...] 
+        Args:
+            x(tensor(...,2)): sets of 2D point.
+        
+        Returns:
+            out(tensor(...,N)):  = (...,0)*a + (...,1)*b - c.
+        """
+        x = torch.nn.functional.pad(x,(0,1),value=-1.)
+        return x @ self.linear.permute(1,0)
+    def __repr__(self):
+        body = "\n".join([f"[{w[0]:.2g}*x  {w[1]:+.2g}*y  {-w[2]:+.2g}]" for w in self.linear])
+        return "[\n"+body+"\n]"
+# a = HyperLinear_2D([[-1,4,6,3]])
+# # self.linear.shape=torch.Size([1, 4]) should be (N,3)
+
+# a = HyperLinear_2D([[-1.,4.,6.],[0,0,1],[1,0,100]])
+# print(a)
+# b = a(torch.tensor([[2.,3.],[1.,2.]]))
+# print(f"{b=}") #tensor([4., 1.], device='cuda:0')
+# # [[  4.,  -1., -98.],
+# # [  1.,  -1., -99.]]
+
+class Linear_2D:
+    """
+    tensor representing ax+by-c as [a,b,c]
+    Args:
+        WnB(tensor(3,)):
+    """
+    ############### formality (creation and visual) ###############
+    def __init__(self,WnB:Sequence[float]|torch.Tensor|"Linear_2D"):
+        # clone
+        if isinstance(WnB,Linear_2D): 
+            self.linear = WnB.linear.clone().detach()
+            return
+        # actual init
+        if isinstance(WnB,torch.Tensor): 
+            self.linear = WnB.clone()
+        elif isinstance(WnB,Sequence): 
             self.linear = torch.tensor(WnB)
         assert self.linear.shape == (3,), f"{self.linear.shape=} should be (3,)"    
     def __call__(self,x:torch.Tensor):
@@ -45,11 +90,11 @@ class Linear_ReLU_2:
         x = torch.nn.functional.pad(x,(0,1),value=-1.)
         return x @ self.linear
     def __repr__(self):
-        return f"[{self.linear[0]:+.2g}*x  {self.linear[1]:+.2g}*y  {-self.linear[2]:+.2g}]"
-# a = Linear_ReLU_2([-1,4,6,3])
+        return f"[{self.linear[0]:.2g}*x  {self.linear[1]:+.2g}*y  {-self.linear[2]:+.2g}]"
+# a = Linear_2D([-1,4,6,3])
 # # self.linear.shape=torch.Size([4]) should be (3,)
 
-# a = Linear_ReLU_2([-1.,4.,6.])
+# a = Linear_2D([-1.,4.,6.])
 # b = a(torch.tensor([[2.,3.],[1.,2.]]))
 # print(f"{b=}") #tensor([4., 1.], device='cuda:0')
 
@@ -127,30 +172,26 @@ class Region_2:
         plt.show()
 
     ############### actuall move ###############
-    def __truediv__(self,linear:Linear_ReLU_2)->list["Region_2"]:
+    def __truediv__(self,linear:Linear_2D)->list["Region_2|None"]:
         """
         devide the region into 2: region with linear(x)>=0 and linear(x)<=0
         for general piecewise: manually change the threshold prameter inside this function
         """
-        if isinstance(linear,Linear_ReLU_2):
-
-            # bacause it's ReLU
-            # threshold = [-0.1,0.2] fail
-            threshold = [0] 
-            
-
-            
+        # bacause it's ReLU
+        # threshold = [-0.1,0.2] fail
+        threshold = [0] 
+        try:
             subregion = [[] for _ in range(len(threshold)+1)]
-            # this is a `domain index`, 
-            # for visualization: domain idx for 3 domain -> [0],-1,[1],-2,[2]
-            # so idx=0 is for x < threshold[0]
-            # so idx=-1 is for x == threshold[0]
-            prev_idx = None 
-            prev_vertex = None 
-            for vertex in torch.cat([self.region[:,:],self.region[0:1,:]]):
-                vertex = vertex.unsqueeze(0)
-               
-                # get domain index
+
+            
+            def getDomainIdx(vertex:torch.Tensor):
+                """
+                returns a `domain index`,  
+                for visualization: domain idx for 3 domain -> [0],-1,[1],-2,[2]  
+                so idx=0 is for x < threshold[0]  
+                so idx=-1 is for x == threshold[0]  
+                """
+                # should be implemented in Linear_2;  getDomainIdx(points,piecewise)
                 value = linear(vertex).item()
                 domain_idx = None
                 if value > threshold[-1] : domain_idx = len(threshold)
@@ -163,8 +204,13 @@ class Region_2:
                     for t in range(len(threshold)):
                         if value == threshold[t]: domain_idx = -(t+1)
                 if domain_idx == None: raise ValueError(f"{value=} doesnt fall on any threshold")
+                return domain_idx
 
-                
+            prev_vertex = self.region[0,:]
+            prev_idx =  getDomainIdx(self.region[0,:])
+            for vertex in torch.cat([self.region[1:,:],self.region[0:1,:]]):
+                vertex = vertex.unsqueeze(0)
+                domain_idx = getDomainIdx(vertex)
 
                 # print(f"{vertex};{domain_idx=}")
                 def append_atEdgeVertex(vertex,domain_idx):
@@ -176,32 +222,29 @@ class Region_2:
                     # print(f"-append domain {vertex};{domain_idx=}")
                     subregion[domain_idx].append(vertex)
                 
-                # (only after second iteration) handle skipped edge vertex 
-                if prev_idx != None and prev_vertex != None: 
-                    # find the starting and ending index
-                    # for visualization: domain idx for 3 domain -> [0],-1,[1],-2,[2]
-                    if abs(prev_idx)-(0.5 if prev_idx<0 else 0) < abs(domain_idx)-(0.5 if domain_idx<0 else 0):
-                        start_idx = prev_idx
-                        end_idx = domain_idx
-                        prev_is_smaller = True
-                    else: 
-                        start_idx = domain_idx
-                        end_idx = prev_idx
-                        prev_is_smaller = False
-                    # convert idx into domain index for edge (idx<0) they need to cover 
-                    start_idx = -abs(start_idx)-1 # inclusive
-                    end_idx = -end_idx-1 if end_idx>0 else end_idx # exclusive
-
-
+                # handle skipped edge vertex 
+                # find the starting and ending index
+                # for visualization: domain idx for 3 domain -> [0],-1,[1],-2,[2]
+                if abs(prev_idx)-(0.5 if prev_idx<0 else 0) < abs(domain_idx)-(0.5 if domain_idx<0 else 0):
+                    start_idx = prev_idx
+                    end_idx = domain_idx
+                    prev_is_smaller = True
+                else: 
+                    start_idx = domain_idx
+                    end_idx = prev_idx
+                    prev_is_smaller = False
+                # convert idx into domain index for edge (idx<0) they need to cover 
+                start_idx = -abs(start_idx)-1 # inclusive
+                end_idx = -end_idx-1 if end_idx>0 else end_idx # exclusive
                     
-                    # create & append vertex for each index
-                    # must be done from the closest to prev_vertex
-                    for edge_idx in range(start_idx,end_idx,-1)[::1 if prev_is_smaller else -1]:
-                        # find (a b)*(prev_vertex*(t) + vertex*(1-t)) -c = threshold
-                        t = (threshold[-edge_idx-1]-linear(vertex))/(linear(prev_vertex-vertex)+linear.linear[2])
-                        assert 0<=t and t<=1, f"{t=}"
-                        append_atEdgeVertex(prev_vertex*(t) + vertex*(1-t),edge_idx)
-                                       
+                # create & append vertex for each index
+                # must be done from the closest to prev_vertex
+                for edge_idx in range(start_idx,end_idx,-1)[::1 if prev_is_smaller else -1]:
+                    # find (a b)*(prev_vertex*(t) + vertex*(1-t)) -c = threshold
+                    t = (threshold[-edge_idx-1]-linear(vertex))/(linear(prev_vertex-vertex)+linear.linear[2])
+                    assert 0<=t and t<=1, f"{t=}"
+                    append_atEdgeVertex(prev_vertex*(t) + vertex*(1-t),edge_idx)
+                                    
 
                 # handle current vertex
                 if domain_idx <0: append_atEdgeVertex(vertex,domain_idx) 
@@ -213,11 +256,17 @@ class Region_2:
                 # print("\n".join([x.__repr__() for x in subregion]))
                 # print("\n\n")
 
-            
-            return [Region_2(torch.cat(x)) for x in subregion]
-            
-            
-        else: raise TypeError(f"{Region_2.__name__} instance is devided by {Linear_ReLU_2.__name__}, instead divisor is {type(linear)}")
+            result = []
+            for x in subregion:
+                if len(x) != 0:
+                    result.append(Region_2(torch.cat(x)))
+                else:
+                    result.append(None) 
+            return result
+        except Exception as e:
+            e.add_note(f"division on {self.region}\nby{linear}")
+            raise
+  
 # print("bad data:")
 # a = Region_2([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]])
 # print("good data:")
@@ -225,20 +274,19 @@ class Region_2:
 # a.showPlot()
 # print("split region:")
 # a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
-# l = Linear_ReLU_2([1.,-1.,0])
-# b1,b2,b3 = a/l
+# l = Linear_2D([1.,-1.,0])
+# b = a/l
 # plt.figure()
-# b1.plot(label = "0")
-# b2.plot(label = "1")
-# b3.plot(label = "2")
+# [_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
 # plt.legend()
 # plt.show()
 
 
 
-    
 
-class LinearRegion_ReLU_2(Region_2,Linear_ReLU_2):
+    
+# may be redundant, just use tuple(region,linear) 
+class LinearRegion_ReLU_2(Region_2,Linear_2D):
     """
     vertex:Region_2, the region vertex
     linearF:torch.Tensor[1,3], [a,b,c] interpreted as a*x+b*y-c
@@ -247,35 +295,36 @@ class LinearRegion_ReLU_2(Region_2,Linear_ReLU_2):
     def __init__(
             self,
             region:Sequence[Sequence[float]]|torch.Tensor|Region_2,
-            linear:Sequence[float]|torch.Tensor|Linear_ReLU_2
+            linear:Sequence[float]|torch.Tensor|Linear_2D
         ):
         Region_2.__init__(self,region)
-        Linear_ReLU_2.__init__(self,linear)
+        Linear_2D.__init__(self,linear)
         
     def __repr__(self):
-        return f"{{{Linear_ReLU_2.__repr__(self)}}}{Region_2.__repr__(self)}"
+        return f"{{{Linear_2D.__repr__(self)}}}{Region_2.__repr__(self)}"
     def plot(self,*,showLinear:bool=True,**kwargs):
         Region_2.plot(self,**kwargs)
 
         if showLinear:
             x,y = self.region[:,:].sum(dim=0)/self.region.shape[0]
             plt.annotate(
-                Linear_ReLU_2.__repr__(self), 
+                Linear_2D.__repr__(self), 
                 xytext=(x.item(),y.item()), 
                 xy=tuple(torch.nn.functional.normalize(self.linear[0:2]).tolist()),
                 arrowprops=dict(arrowstyle="->")
             )
-            # plt.text(x.item(),y.item(),Linear_ReLU_2.__repr__(self))
+            # plt.text(x.item(),y.item(),Linear_2D.__repr__(self))
 
     # def showPlot(self): use inherited 
         
 
     ############### actuall move ###############
-    def __truediv__(self,linear:Linear_ReLU_2)->list["LinearRegion_ReLU_2"]:
+    def __truediv__(self,linear:Linear_2D)->list["LinearRegion_ReLU_2|None"]:
         subregion = Region_2.__truediv__(self,linear)
+
         return [
-            LinearRegion_ReLU_2(subregion[0],self.linear*0),
-            LinearRegion_ReLU_2(subregion[1],self.linear),
+            LinearRegion_ReLU_2(subregion[0],self.linear*0) if subregion[0] != None else None,
+            LinearRegion_ReLU_2(subregion[1],self.linear)   if subregion[1] != None else None,
             ]
 ############### test ###############
 # a = LinearRegion_ReLU_2([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]],[1,1,2]) 
@@ -287,7 +336,7 @@ class LinearRegion_ReLU_2(Region_2,Linear_ReLU_2):
 # a = LinearRegion_ReLU_2([[0.,0.],[1.,0.],[0.,1.]],[1,1,2])
 # a.showPlot()
 
-# l = Linear_ReLU_2([1.,-1.,0.3])
+# l = Linear_2D([1.,-1.,0.3])
 # b = a/l
 # plt.figure()
 # [b[i].plot(label = f"r{i}") for i in range(len(b))]
@@ -297,25 +346,67 @@ class LinearRegion_ReLU_2(Region_2,Linear_ReLU_2):
 
 
 
-# merge of Map2DNeuron into 1 map, split overlaping region into seperate region, and store linearF from each neuron
-
-def get_map_2D(model:ResNet):
+def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
     """
-        input: 
-        - torch.nn
+    creates 2 perpendicular in_dim vector u and v .  
+    return the region of x and y such that ux+vy+0.5 is in [0,1]^in_dim.  
+    also return u and v as ux+vy+0.5
+    """
+
+    u,v = torch.nn.init.normal_(torch.zeros(2,in_dim))
+    v = v - u * (v@u)/(u@u)
+    u = torch.nn.functional.normalize(u,dim=0)
+    v = torch.nn.functional.normalize(v,dim=0)
+    hyperlinear = HyperLinear_2D(torch.stack([u,v,torch.zeros(in_dim)],1))
+
+
+    # create initial region bounded by 2 dimention
+    vertexes = None #type:ignore
+    for i in range(in_dim):
+        for j in range(i+1,in_dim):
+            if u[i]/v[i] != u[j]/v[j]:
+                # ux+vy+0.5  at ith and jth. find vertexes for (0,0),(0,1),(1,1),(1,0)
+                vertexes:torch.Tensor = torch.linalg.solve(
+                    torch.tensor([
+                        [u[i], v[i]],
+                        [u[j], v[j]]
+                        ]),
+                    torch.tensor([
+                        [0.5,0.5,-0.5,-0.5],
+                        [0.5,-0.5,-0.5,0.5]
+                        ]),
+                    )
+                break
+    if vertexes == None: raise ValueError(f"(impossible){u=};{v=};all pair are parallel")
+    region = Region_2(vertexes.permute(1,0))
+
+    # generating applying other constraint
+    plt.figure(layout = "constrained")    
+    for k in range(in_dim):
+        if region == None: raise ValueError("(impossible) region turns out to be 0")
+        region,_ = region/Linear_2D([u[k].item(),v[k].item(),0.5])
+        if region == None: raise ValueError("(impossible) region turns out to be 0")
+        _,region = region/Linear_2D([u[k].item(),v[k].item(),-0.5])
+        if region == None: raise ValueError("(impossible) region turns out to be 0")
         
-        output: 
-        - LinearRegion_2[] for each node
-    """
-    ############### generate u and v ###############
-    in_dim = model.linear[0]
-    # FIXME how do I open a nn.seqeuntial[0]
-    # TODO set model node
-    torch.nn.functional.normalize(torch.zeros(2,in_dim))
+        plt.subplot(4,4,k+1)
+        plt.title(f"{k}")
+        region.plot()
+    print(f"{region=}")
+    print(f"{hyperlinear=}")
+    plt.show()
+    
+    return (region,hyperlinear)
 
-    ############### get bound of x and y from u*x + v*y ###############
-    # generate raw(unmerged) region for each node
-    # merge each region
-
-
+def get_LinearRegion_2D(model:ResNet,):
     pass
+def prune_LinearRegion():
+    """
+    merge neighboring LinearRegion that 
+    """
+    pass
+
+if __name__ == "__main__":
+    for x in range(10):
+        get_InitialRegion_2D(10)
+

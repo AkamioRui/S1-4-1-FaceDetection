@@ -43,7 +43,7 @@
 
 # nn
 - `nn.functional.pad`*(tensor, (a1,b1,a2,b2,...), value=...)* make room in the tensor at the last dimension, a1 many before the first entry and b1 many after (...,3)->(...,a1+3+b1), the second to last based on a2 b2, etc. the empty room is filled by value
-- `nn.functional.normalize`
+- `nn.functional.normalize`the norm is computed over *dim*
 - `nn.init.normal_`fill the tensor with normal random
 - `nn.init.kaiming_normal_`nn.init.normal_ that dynamically set its variance
 

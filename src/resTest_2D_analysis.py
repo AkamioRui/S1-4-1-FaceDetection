@@ -518,11 +518,15 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
                     [*layer_output_fragment_low,*layer_output_fragment_high]
                 )  
 
+            
+            # append layer_output_fragment
+            layer_output.extend(layer_output_fragment)
+
             if seeEachCut:
                 # append layer_output_fragment
                 layer_output.extend(layer_output_fragment)
 
-                #TODO fix get_LinearRegion_2D
+                
                 plt.figure(f"layer:{layer_idx}; iterating over each region",dpi=50,layout="constrained")
                 plt.get_current_fig_manager().window.setGeometry(0,0,800,400) #type:ignore
                 
@@ -568,36 +572,78 @@ if __name__ == "__main__":
         # for each initial w and b
             # for each pair of perpendicular line in a set
     hyperParameter = [
-        [16,16,16,16],
-        [32,32,32,32],
-        [64,64,64,64],
-        [128,128,128,128],
-        [20,40,60,80],
-        [40,40,40,40],
-        [60,60,60,60],
-        [80,80,80,80],
+        [5,5,5]
+
+        # [16,16,16,16],
+        # [32,32,32,32],
+        # [64,64,64,64],
+        # [128,128,128,128],
+        # [20,20,20,20],
+        # [40,40,40,40],
+        # [60,60,60,60],
+        # [80,80,80,80],
     ]
-
-    for channel in hyperParameter:
+    regionCount = {}
+    """{channel_string:[regioncount]}"""
+    
+    
+    for channel in tqdm.tqdm(hyperParameter,desc=f"models"):
+        
         m =ResNet(channel)
-        # for _ in tqdm.tqdm(range(5),desc="epoch"):m.trainModel(1000)
 
-        with torch.inference_mode():
+        # [5,5,5] store all node output in one figure {for each epoch}
+        for _ in tqdm.tqdm(range(10),desc="epoch"):
+            with torch.inference_mode():
+                initialHyperLinearRegion = get_InitialRegion_2D(784)
+                result = get_LinearRegion_2D(m,initialHyperLinearRegion)
+                plt.figure(
+                    layout="constrained",
+                    figsize=(1980*3,1080*3,"px"),
+                    dpi=150
+                    )
+                for l,l_idx in zip(result,range(len(result))):
+                    for node, node_idx in zip(l,range(len(l))):
+                        plt.subplot(len(result),len(l),l_idx*len(l)+node_idx+1)
+                        for x in node:
+                            x.region.plot()
+                        tqdm.tqdm.write(f"{l_idx}{node_idx}={len(node)}")
+                plt.savefig(f"result/2D_analysis/{channel}_allOutput_{_}.png")
+                plt.close()
+                sys.exit()
+            m.trainModel(1000)
+                        
+                        
+        # # for [n,n,n] store only one of the last layer output
+        # # & for [n,n,n] create plot for the number of region  (part 1/2)
+        # for _ in tqdm.tqdm(range(10),desc="epoch"):
+        #     with torch.inference_mode():
+        #         initialHyperLinearRegion = get_InitialRegion_2D(784)
+        #         result = get_LinearRegion_2D(m,initialHyperLinearRegion)
+        #         plt.figure(
+        #             layout="constrained",
+        #             figsize=(1980*3,1080*3,"px"),
+        #             dpi=150
+        #             )
+        #         for x in result[len(result)-1][0]:
+        #             x.region.plot()
+        #         plt.savefig(f"result/2D_analysis/{channel}_LastOutput_{_}.png")
+        #         plt.close()
+        #         regionCount[f"{channel}"] = len(result[len(result)-1][0])
+        #     m.trainModel(1000)
+
+
+        # show how each region is cut using video on [5,5,5]
+
             
-            
-            initialHyperLinearRegion = get_InitialRegion_2D(784)
-            result = get_LinearRegion_2D(m,initialHyperLinearRegion)
-            plt.figure(
-                layout="constrained",
-                figsize=(1980*3,1080*3,"px"),
-                dpi=150
-                )
-            for l,l_idx in zip(result,range(len(result))):
-                for node, node_idx in zip(l,range(len(l))):
-                    plt.subplot(len(result),len(l),l_idx*len(l)+node_idx+1)
-                    for x in node:
-                        x.region.plot()
-            plt.savefig(f"result/2D_analysis/{channel}.png")
+         
+        
+
+    
+    # # for [n,n,n] create plot for the number of region  (part 2/2)
+    # plt.figure()
+    # for channel,value in regionCount.items():
+    #    plt.plot(value, label=channel)
+    # plt.savefig(f"result/2D_analysis/regionComparison.png")
   
   
 

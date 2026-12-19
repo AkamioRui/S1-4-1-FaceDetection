@@ -1,11 +1,11 @@
-from typing import NamedTuple, TypedDict
+# from typing import NamedTuple, TypedDict
 
-from matplotlib.colors import ListedColormap
-from pyparsing import Regex, line
-import torch
-from matplotlib import pyplot as plt
-from resTest_2D_analysis import HyperLinear_2D,Linear_2D, Region_2D
-from resTest_model import ResNet
+# from matplotlib.colors import ListedColormap
+# from pyparsing import Regex, line
+# import torch
+# from matplotlib import pyplot as plt
+# from resTest_2D_analysis import HyperLinear_2D,Linear_2D, Region_2D
+# from resTest_model import ResNet
 
 # r = Region_2([[ 0.7963, -0.0443],
 #         [ 0.7184, -0.2711],
@@ -32,10 +32,9 @@ from resTest_model import ResNet
 # print(a)
 # print(b)
 
-import matplotlib
-
-plt.figure().set
-plt.plot([],label="ho")
-plt.legend()
-plt.show()
-
+p={
+    "a":2,
+    "b":4
+}
+for a,b in p.items():
+    print(a,b)

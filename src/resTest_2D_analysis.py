@@ -443,9 +443,12 @@ def get_InitialRegion_2D(in_dim:int)->HyperLinearRegion_2D:
         
     return HyperLinearRegion_2D(region,hyperlinear)
 
-def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegion_2D)->list[list[LinearOutput_2D]]:
+def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegion_2D,seeEachCut:bool=False)->list[list[LinearOutput_2D]]:
     """
-    this does assume using ReLU
+    Args:
+        model(ResNet): the model to be analyzed. this is taylored to the ResNet model defined in resTest_model.py
+        initialHyperLinearRegion_2D: input from get_InitialRegion_2D. Split so that get_InitialRegion_2D is reachable
+        seeEachCut(bool): this will send a figure showing per layer how each region from the combined region of the previous layer is divided
     Returns:
         list(list(layer_idx,output_idx)): each entry is list of (the region, and its linear function). linear function is after relu and shortcut connections(if that layer have shorcut connection)
     """
@@ -515,33 +518,34 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
                     [*layer_output_fragment_low,*layer_output_fragment_high]
                 )  
 
-            # append layer_output_fragment
-            layer_output.extend(layer_output_fragment)
+            if seeEachCut:
+                # append layer_output_fragment
+                layer_output.extend(layer_output_fragment)
 
-            #TODO fix get_LinearRegion_2D
-            plt.figure(f"layer:{layer_idx}; iterating over each region",dpi=50,layout="constrained")
-            plt.get_current_fig_manager().window.setGeometry(0,0,800,400) #type:ignore
-            
-            # manual split
-            plt.subplot(1,2,1)
-            plt.title("manual")
-            prev_layer_hyperlinear.region.plot()
-            tqdm.tqdm.write(f">>>current layer's current region linear function:")
-            for _l,idx in zip(layer_linear,range(layer_linear.shape[0])):
-                Linear_2D(_l).plot(prev_layer_hyperlinear.region,alwaysShow=True,label=f"{idx}")
+                #TODO fix get_LinearRegion_2D
+                plt.figure(f"layer:{layer_idx}; iterating over each region",dpi=50,layout="constrained")
+                plt.get_current_fig_manager().window.setGeometry(0,0,800,400) #type:ignore
                 
-                tqdm.tqdm.write(f"{_l}")
-            plt.legend()
+                # manual split
+                plt.subplot(1,2,1)
+                plt.title("manual")
+                prev_layer_hyperlinear.region.plot()
+                tqdm.tqdm.write(f">>>current layer's current region linear function:")
+                for _l,idx in zip(layer_linear,range(layer_linear.shape[0])):
+                    Linear_2D(_l).plot(prev_layer_hyperlinear.region,alwaysShow=True,label=f"{idx}")
+                    
+                    tqdm.tqdm.write(f"{_l}")
+                plt.legend()
 
-            # algorithm split
-            plt.subplot(1,2,2)
-            plt.title("algorithm")
-            for x in layer_output_fragment:
-                x.region.plot()
-            for hpl,idx in zip(layer_output_fragment,range(len(layer_output_fragment))):
-                tqdm.tqdm.write(f">>layer_output_fragment[{idx}]{hpl.linear}")
-            
-            plt.show()
+                # algorithm split
+                plt.subplot(1,2,2)
+                plt.title("algorithm")
+                for x in layer_output_fragment:
+                    x.region.plot()
+                for hpl,idx in zip(layer_output_fragment,range(len(layer_output_fragment))):
+                    tqdm.tqdm.write(f">>layer_output_fragment[{idx}]{hpl.linear}")
+                
+                plt.show()
      
         # turn layer_output to prev_layer_output
         prev_layer_output = layer_output
@@ -552,11 +556,11 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
 
 
     
-def prune_LinearRegion():
-    """
-    merge neighboring LinearRegion that 
-    """
-    pass
+# def prune_LinearRegion():
+#     """
+#     merge neighboring LinearRegion that 
+#     """
+#     pass
 
 if __name__ == "__main__":
     # 2D test

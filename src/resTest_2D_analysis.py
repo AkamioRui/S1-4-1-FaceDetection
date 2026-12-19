@@ -1,21 +1,22 @@
-from csv import Error
 from math import inf, isinf
 import sys
-from typing import Sequence
+from typing import Any, NamedTuple, Sequence, TypedDict
 
 from matplotlib import pyplot as plt
 
-from sympy import EX, Domain
+
+from matplotlib.colors import ListedColormap
+from matplotlib.font_manager import X11FontDirectories
 import torch
 import torchvision
 import tqdm
 from resTest_model import ResNet
 
 
-# 2D test
-    # for each different hyperparameter model
-        # for each initial w and b
-            # for each pair of perpendicular line in a set
+
+import warnings
+warnings.filterwarnings("error", message=".*requires_grad=True to a scalar.*")
+    
 
 
 
@@ -91,8 +92,35 @@ class Linear_2D:
         """
         x = torch.nn.functional.pad(x,(0,1),value=-1.)
         return x @ self.linear
+    def plot(self,boundary:"Region_2D",*,alwaysShow:bool=False,**kwargs):
+        if self.linear[0] == 0 and  self.linear[1] == 0 :
+            plt.plot([],**kwargs)
+        x,y = boundary.intersection(self,isForPlot=True)
+        if alwaysShow and len(x) < 2:
+            l = Linear_2D([self.linear[1].item(),-self.linear[0].item(),0])
+            v = l(boundary.region)
+            _,p1_idx = v.max(0)
+            _,p2_idx = v.min(0)
+
+
+            linear = self.linear.detach()
+            p1 = boundary.region[p1_idx,:].detach()
+            p1 = p1-(self(p1).item())*linear[:2]/(linear[:2]@linear[:2])
+            p1 = p1.tolist()
+            
+            p2 = boundary.region[p2_idx,:].detach()
+            p2 = p2-(self(p2).item())*linear[:2]/(linear[:2]@linear[:2])
+            p2 = p2.tolist()
+            x,y = (p1[0],p2[0]),(p1[1],p2[1])
+            
+        plt.plot(x,y,**kwargs)
     def __repr__(self):
         return f"[{self.linear[0]:.2g}*x  {self.linear[1]:+.2g}*y  {-self.linear[2]:+.2g}]"
+    ############### mechanics ###############
+    def __add__(self, other:"Linear_2D|Any"):
+        if not isinstance(other,Linear_2D):
+            other = Linear_2D(other)
+        return Linear_2D(other.linear + self.linear)
 # a = Linear_2D([-1,4,6,3])
 # # self.linear.shape=torch.Size([4]) should be (3,)
 
@@ -100,18 +128,18 @@ class Linear_2D:
 # b = a(torch.tensor([[2.,3.],[1.,2.]]))
 # print(f"{b=}") #tensor([4., 1.], device='cuda:0')
 
-class Region_2:
+class Region_2D:
     """
-    ordered list of vertices forming a convex region.
+    tensor(>3,2) forming a convex region.
     (vertice i connects to i+1)
 
     input:
     - an iterable that as_tensor can convert into tensor. dimension should be (>3,2)
     """
     ############### formality (creation and visual) ###############
-    def __init__(self,region:Sequence[Sequence[float]]|torch.Tensor|"Region_2"):
+    def __init__(self,region:Sequence[Sequence[float]]|torch.Tensor|"Region_2D"):
         # clone
-        if isinstance(region,Region_2): 
+        if isinstance(region,Region_2D): 
             self.region = region.region.clone().detach()
             return
         # init
@@ -122,7 +150,7 @@ class Region_2:
         
         assert self.region.shape[0] >= 3, f"{self.region.shape=} should be (>3,2)"
         assert self.region.shape[1] == 2, f"{self.region.shape=} should be (>3,2)"
-        assert Region_2.isConvex(self.region), "list of vertex is not convex"
+        assert Region_2D.isConvex(self.region), "list of vertex is not convex"
 
     @staticmethod
     def isConvex(region:torch.Tensor):
@@ -156,15 +184,16 @@ class Region_2:
         # points = region + shift
         # points = torch.cat([points[:,:],points[0:1,:]]) 
 
-        points = torch.cat([self.region[:,:],self.region[0:1,:]]) 
+        region = self.region.detach().to(device="cpu")
+        points = torch.cat([region[:,:],region[0:1,:]]) 
         plt.fill(
-            points[:,0].to(device="cpu"),
-            points[:,1].to(device="cpu"),
+            points[:,0],
+            points[:,1],
             alpha = 0.3
         )
         plt.plot(
-            points[:,0].to(device="cpu"),
-            points[:,1].to(device="cpu"),
+            points[:,0],
+            points[:,1],
             '-o',
             **kwargs
         )
@@ -172,9 +201,47 @@ class Region_2:
         plt.figure()
         self.plot()
         plt.show()
-
+    def __call__(self): #only for annotation
+        """
+        tensor(>3,2) forming a convex region.
+            (vertice i connects to i+1)
+        """
+        pass
     ############### actuall move ###############
-    def __truediv__(self,linear:Linear_2D)->list["Region_2|None"]:
+    def intersection(self,linear:Linear_2D, isForPlot:bool=False)->list[tuple[float,float]]:
+        result=[]
+        try:  
+            prev_vertex = self.region[0,:]
+            prev_domain = linear(prev_vertex)
+            for cur_vertex in torch.cat([self.region[1:,:],self.region[:1,:]],0):
+                cur_domain = torch.sign(linear(cur_vertex)).item()
+
+                
+                if(cur_domain == 0): # check current node
+                    result.append(cur_vertex.tolist())
+                elif prev_domain*cur_domain<0 : # check inbetween node for crossing
+                    # find (a b)*(prev_vertex*(t) + vertex*(1-t)) -c = threshold
+                    t = (-linear(cur_vertex))/(linear(prev_vertex-cur_vertex)+linear.linear[2])
+                    if isinf(t): continue
+                    assert 0<=t and t<=1, f"{t=}"
+                    result.append((prev_vertex*(t) + cur_vertex*(1-t)).tolist())
+
+                prev_vertex = cur_vertex
+                prev_domain = cur_domain
+            assert len(result)<3, f"{len(result)=},not <3"
+
+            
+            
+            if isForPlot:
+                x = tuple([r[0] for r in result])
+                y = tuple([r[1] for r in result])
+                result = [x,y]
+            return result
+        except Exception as e:
+            e.add_note(f"division on {self.region}\nby{linear}")
+            raise
+
+    def __truediv__(self,linear:Linear_2D)->list["Region_2D|None"]:
         """
         devide the region into 2: region with linear(x)>=0 and linear(x)<=0
         for general piecewise: manually change the threshold prameter inside this function
@@ -274,7 +341,7 @@ class Region_2:
                 if not isnotEmpty: 
                     result.append(None)
                     continue
-                result.append(Region_2(torch.cat(x)))
+                result.append(Region_2D(torch.cat(x)))
                      
             return result
         except Exception as e:
@@ -282,85 +349,56 @@ class Region_2:
             raise
   
 # print("bad data:")
-# a = Region_2([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]])
+# a = Region_2D([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]])
 # print("good data:")
-# a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
-# a.showPlot()
-print("split region:")
-a = Region_2([[0.,0.],[1.,0.],[0.,1.]])
-l = Linear_2D([1.,-1.,0])
-b = a/l
-plt.figure()
-[_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
-plt.legend()
-plt.show()
-sys.exit()
-
-
-
-    
-# may be redundant, just use tuple(region,linear) 
-class LinearRegion_ReLU_2(Region_2,Linear_2D):
-    """
-    vertex:Region_2, the region vertex
-    linearF:torch.Tensor[1,3], [a,b,c] interpreted as a*x+b*y-c
-    """
-    ############### formality (creation and visual) ###############
-    def __init__(
-            self,
-            region:Sequence[Sequence[float]]|torch.Tensor|Region_2,
-            linear:Sequence[float]|torch.Tensor|Linear_2D
-        ):
-        Region_2.__init__(self,region)
-        Linear_2D.__init__(self,linear)
-        
-    def __repr__(self):
-        return f"{{{Linear_2D.__repr__(self)}}}{Region_2.__repr__(self)}"
-    def plot(self,*,showLinear:bool=True,**kwargs):
-        Region_2.plot(self,**kwargs)
-
-        if showLinear:
-            x,y = self.region[:,:].sum(dim=0)/self.region.shape[0]
-            plt.annotate(
-                Linear_2D.__repr__(self), 
-                xytext=(x.item(),y.item()), 
-                xy=tuple(torch.nn.functional.normalize(self.linear[0:2]).tolist()),
-                arrowprops=dict(arrowstyle="->")
-            )
-            # plt.text(x.item(),y.item(),Linear_2D.__repr__(self))
-
-    # def showPlot(self): use inherited 
-        
-
-    ############### actuall move ###############
-    def __truediv__(self,linear:Linear_2D)->list["LinearRegion_ReLU_2|None"]:
-        subregion = Region_2.__truediv__(self,linear)
-
-        return [
-            LinearRegion_ReLU_2(subregion[0],self.linear*0) if subregion[0] != None else None,
-            LinearRegion_ReLU_2(subregion[1],self.linear)   if subregion[1] != None else None,
-            ]
-############### test ###############
-# a = LinearRegion_ReLU_2([[0.,0.],[1.,0.],[0.1,0.1],[0.,1.]],[1,1,2]) 
-# # list of vertex is not convex
-
-# a = LinearRegion_ReLU_2([[0.,0.],[1.,0.],[0.,1.]],[1,1,2,0])
-# # self.linear.shape=torch.Size([4]) should be (3,)
-
-# a = LinearRegion_ReLU_2([[0.,0.],[1.,0.],[0.,1.]],[1,1,2])
+# a = Region_2D([[0.,0.],[1.,0.],[0.,1.]])
 # a.showPlot()
 
-# l = Linear_2D([1.,-1.,0.3])
+# print("split region:")
+# a = Region_2D([[0.,0.],[1.,0.],[0.,1.]])
+# l = Linear_2D([1.,-1.,0])
 # b = a/l
 # plt.figure()
-# [b[i].plot(label = f"r{i}") for i in range(len(b))]
+# [_b.plot(label = f"{i}")  for _b,i in zip(b,range(9))] #type:ignore
 # plt.legend()
 # plt.show()
+# sys.exit()
+
+# TODO Region_2D teleport
+# ## intersection
+# a = Region_2D([[0.,0.],[1.,0.],[0.,1.]])
+# for l in [Linear_2D([1.,-2.,0]), Linear_2D([1.,1.,0]), Linear_2D([1.,1.,-1])]:
+
+#     plt.figure()
+
+#     plt.subplot(1,2,1)
+#     plt.grid(True)
+#     [a1.plot() for a1 in a/l if a1 != None]
+
+#     plt.subplot(1,2,2)
+#     plt.grid(True)
+#     a.plot()
+#     l.plot(a,alwaysShow=True)
+
+#     print(a.intersection(l))
+#     plt.show()
+# sys.exit()
+
+
+class LinearRegion_2D(NamedTuple):
+    region:Region_2D
+    linear:Linear_2D
+class HyperLinearRegion_2D(NamedTuple):
+    region:Region_2D
+    linear:HyperLinear_2D
+class LinearOutput_2D(list[LinearRegion_2D]):
+    pass
+class HyperLinearOutput_2D(list[HyperLinearRegion_2D]):
+    pass
 
 
 
-
-def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
+def get_InitialRegion_2D(in_dim:int)->HyperLinearRegion_2D:
     """
     creates 2 perpendicular in_dim vector u and v .  
     return the region of x and y such that ux+vy+0.5 is in [0,1]^in_dim.  
@@ -371,7 +409,7 @@ def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
     v = v - u * (v@u)/(u@u)
     u = torch.nn.functional.normalize(u,dim=0)
     v = torch.nn.functional.normalize(v,dim=0)
-    hyperlinear = HyperLinear_2D(torch.stack([u,v,torch.zeros(in_dim)],1))
+    hyperlinear = HyperLinear_2D(torch.stack([u,v,-0.5*torch.ones(in_dim)],1))
 
 
     # create initial region bounded by 2 dimention
@@ -392,39 +430,122 @@ def get_InitialRegion_2D(in_dim:int)->tuple[Region_2,HyperLinear_2D]:
                     )
                 break
     if vertexes == None: raise ValueError(f"(impossible){u=};{v=};all pair are parallel")
-    region = Region_2(vertexes.permute(1,0))
+    region = Region_2D(vertexes.permute(1,0))
 
     # generating applying other constraint
     
-    for k in range(in_dim):
+    for k in tqdm.tqdm(range(in_dim),desc="slicing initial region"):
         if region == None: raise ValueError("(impossible) region turns out to be 0")
         region,_ = region/Linear_2D([u[k].item(),v[k].item(),0.5])
         if region == None: raise ValueError("(impossible) region turns out to be 0")
         _,region = region/Linear_2D([u[k].item(),v[k].item(),-0.5])
         if region == None: raise ValueError("(impossible) region turns out to be 0")
         
-    return (region,hyperlinear)
+    return HyperLinearRegion_2D(region,hyperlinear)
 
-def get_LinearRegion_2D(model:ResNet)->list[list[list[tuple[Region_2,Linear_2D]]]]:
+def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegion_2D)->list[list[LinearOutput_2D]]:
     """
+    this does assume using ReLU
     Returns:
-        list(list(layer_idx,output_idx)): each entry is list of (the region, and its linear function)
+        list(list(layer_idx,output_idx)): each entry is list of (the region, and its linear function). linear function is after relu and shortcut connections(if that layer have shorcut connection)
     """
     # init
-    result:list[list[list[tuple[Region_2,Linear_2D]]]] = []
-    for module in model.linear.modules():
-        if isinstance(module,torch.nn.Linear):
-            result.append([[] for _ in range(module.out_features)])
-
-    # main process
-    previous_hyperlayer = [(get_InitialRegion_2D(3))]
-    print(previous_hyperlayer)
-    # previous_hyperlayer = [(get_InitialRegion_2D(784))]
+    linear_layer = [m for m in model.linear.modules() if isinstance(m,torch.nn.Linear)]
+    result:list[list[LinearOutput_2D]] = []
     
-    # for layer in result:
-    #     for nodes in layer:
-    #         for region,
+    # main process
+    prev_layer_output:HyperLinearOutput_2D = HyperLinearOutput_2D([initialHyperLinearRegion_2D])
+    for layer,layer_idx in tqdm.tqdm(zip(linear_layer,range(len(linear_layer))),desc="layer"):
+        
+        result_layer:list[LinearOutput_2D] # contains the result_node for each node
+        result_layer = [LinearOutput_2D() for _ in range(layer.out_features)]
+
+        layer_output:HyperLinearOutput_2D 
+        layer_output= HyperLinearOutput_2D()
+
+        # fills in each result_node in result_layer and fill in layer_output
+        for prev_layer_hyperlinear in tqdm.tqdm(prev_layer_output,desc="hyperLinearRegion"):
+            layer_linear:torch.Tensor # linear function for each node BEFORE ReLU and shorcut
+            layer_linear=layer.weight@prev_layer_hyperlinear.linear.linear
+            layer_linear[:,2] = layer_linear[:,2]-layer.bias
             
+            layer_output_fragment:HyperLinearOutput_2D
+            layer_output_fragment = HyperLinearOutput_2D([
+                HyperLinearRegion_2D(prev_layer_hyperlinear.region,HyperLinear_2D(torch.zeros(0,3)))
+            ])
+
+            # append to result_node in each result_layer and update layer_output_fragment
+            for result_node,node_idx in zip(result_layer,range(len(result_layer))):                
+
+                
+                node_linear = Linear_2D(layer_linear[node_idx])
+                r_low,r_high = prev_layer_hyperlinear.region/node_linear
+
+                ############### piecewise function logic ###############
+                if layer_idx ==0 or layer_idx== len(linear_layer)-1: # doesnt have shortcut connection
+                    l_low = Linear_2D([0,0,0]) if layer_idx ==0 else node_linear
+                    l_high = node_linear
+                else: # have shortcut connection
+                    prev_layer_node_linear = Linear_2D(prev_layer_hyperlinear.linear.linear[node_idx])
+                    l_low = prev_layer_node_linear
+                    l_high = prev_layer_node_linear+node_linear
+                
+                # append to result_node
+                if r_high!=None: result_node.append(LinearRegion_2D(r_high,l_high))
+                if r_low!=None: result_node.append(LinearRegion_2D(r_low,l_low))
+
+                # split layer_output_fragment using this node
+                layer_output_fragment_raw = [
+                    (x.region/node_linear, x.linear.linear) 
+                    for x in layer_output_fragment
+                ]
+                layer_output_fragment_low = [
+                    HyperLinearRegion_2D(
+                        x[0][0],
+                        HyperLinear_2D(torch.cat([x[1],l_low.linear.unsqueeze(0)],0))
+                    ) 
+                    for x in layer_output_fragment_raw if x[0][0]!=None]
+                layer_output_fragment_high = [
+                    HyperLinearRegion_2D(
+                        x[0][1],
+                        HyperLinear_2D(torch.cat([x[1],l_high.linear.unsqueeze(0)],0))
+                    ) 
+                    for x in layer_output_fragment_raw if x[0][1]!=None]
+                layer_output_fragment = HyperLinearOutput_2D(
+                    [*layer_output_fragment_low,*layer_output_fragment_high]
+                )  
+
+            # append layer_output_fragment
+            layer_output.extend(layer_output_fragment)
+
+            #TODO fix get_LinearRegion_2D
+            plt.figure(f"layer:{layer_idx}; iterating over each region",dpi=50,layout="constrained")
+            plt.get_current_fig_manager().window.setGeometry(0,0,800,400) #type:ignore
+            
+            # manual split
+            plt.subplot(1,2,1)
+            plt.title("manual")
+            prev_layer_hyperlinear.region.plot()
+            tqdm.tqdm.write(f">>>current layer's current region linear function:")
+            for _l,idx in zip(layer_linear,range(layer_linear.shape[0])):
+                Linear_2D(_l).plot(prev_layer_hyperlinear.region,alwaysShow=True,label=f"{idx}")
+                
+                tqdm.tqdm.write(f"{_l}")
+            plt.legend()
+
+            # algorithm split
+            plt.subplot(1,2,2)
+            plt.title("algorithm")
+            for x in layer_output_fragment:
+                x.region.plot()
+            for hpl,idx in zip(layer_output_fragment,range(len(layer_output_fragment))):
+                tqdm.tqdm.write(f">>layer_output_fragment[{idx}]{hpl.linear}")
+            
+            plt.show()
+     
+        # turn layer_output to prev_layer_output
+        prev_layer_output = layer_output
+        result.append(result_layer)
 
 
     return result
@@ -438,9 +559,41 @@ def prune_LinearRegion():
     pass
 
 if __name__ == "__main__":
-    # for x in tqdm.tqdm(range(100)):
-    get_LinearRegion_2D(ResNet([3,3,3]))
-    
-    
-        
+    # 2D test
+    # for each different hyperparameter model
+        # for each initial w and b
+            # for each pair of perpendicular line in a set
+    hyperParameter = [
+        [16,16,16,16],
+        [32,32,32,32],
+        [64,64,64,64],
+        [128,128,128,128],
+        [20,40,60,80],
+        [40,40,40,40],
+        [60,60,60,60],
+        [80,80,80,80],
+    ]
+
+    for channel in hyperParameter:
+        m =ResNet(channel)
+        # for _ in tqdm.tqdm(range(5),desc="epoch"):m.trainModel(1000)
+
+        with torch.inference_mode():
+            
+            
+            initialHyperLinearRegion = get_InitialRegion_2D(784)
+            result = get_LinearRegion_2D(m,initialHyperLinearRegion)
+            plt.figure(
+                layout="constrained",
+                figsize=(1980*3,1080*3,"px"),
+                dpi=150
+                )
+            for l,l_idx in zip(result,range(len(result))):
+                for node, node_idx in zip(l,range(len(l))):
+                    plt.subplot(len(result),len(l),l_idx*len(l)+node_idx+1)
+                    for x in node:
+                        x.region.plot()
+            plt.savefig(f"result/2D_analysis/{channel}.png")
+  
+  
 

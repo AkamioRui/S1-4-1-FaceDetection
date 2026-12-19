@@ -64,7 +64,7 @@ class ResNet(torch.nn.Module):
             result = linear(result) + result
         result = self.linear[-1](result)
         return result
-        # TODO test __call__
+        
     def trainModel(self,batch_size:int):
         """
         train for a single epoch
@@ -85,7 +85,6 @@ class ResNet(torch.nn.Module):
         # acc = 95%-98%
         
     def accuracy(self):
-        # TODO get % accuracy from all eval dataset
         
         # self.eval()
         with torch.no_grad():
@@ -151,7 +150,7 @@ class ResNet(torch.nn.Module):
     # print(f"{model.accuracy()=}")
     
 
-    # train; loss should go down and acc should go up
+    # # train; loss should go down and acc should go up
     # loss_value = []
     # acc_value = []
 

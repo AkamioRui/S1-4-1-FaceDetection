@@ -12,16 +12,14 @@ if __name__ == "__main__":
                 # for each pair of perpendicular line in a set
     hyperParameter = [
         # [5,5,5],
-        # [10,10,10,10]
-
         [16,16,16,16],
         [32,32,32,32],
-        # [64,64,64,64],# too big
-        # [128,128,128,128], #too big
+        # [64,64,64,64],# my ram insufficient
+        # [128,128,128,128], #my ram insufficient
         [20,20,20],
         [40,40,40],
         [60,60,60],
-        [80,80,80],
+        # [80,80,80],# my ram insufficient
     ]
     totalepoch = 10
     totalRep = 5
@@ -36,29 +34,40 @@ if __name__ == "__main__":
     with open(Path("result").joinpath(namespace,"README.txt"),'w') as fd:
         fd.write(f"""
 in this experiment, every channel (tuple of integer) correspond to a single model. every model uses the same 2D input hyperplane that slice the [0,1]^in_dim input space. the same number of epoch ({totalepoch}) are provided for each model. the region count and accuracy is obtained from averaging both result over {totalRep} repetition. so that each model tries different weigth and bias, but the 2D input still the same.
+[16,16,16,16],
+[32,32,32,32],
+# [64,64,64,64],# too big
+# [128,128,128,128], #too big
+[20,20,20],
+[40,40,40],
+[60,60,60],
+# [80,80,80],# too big
+
+one thing we can see is that number of region at initialization is very high compared to after some training
 """)
                 
     
-    ###############TODO get data ###############
-    # TODO crank epoch to 50
-    get_data = True
+    ############### get data ###############
+    get_data = False
     if get_data:
         print(f">>> writing data to tempfolder:{tempfolder}")
         
         initialHyperLinearRegion = get_InitialRegion_2D(784)
-        for rep_idx in tqdm(range(totalRep),desc="repetition"): 
+        for rep_idx in tqdm(range(totalRep),desc="repetition",position=0,leave=False): 
             # save each channel each epoch's (acc, and linearRegion)
-            for channel in tqdm(hyperParameter,desc=f"models"):
+            for channel in tqdm(hyperParameter,desc=f"--models",position=1,leave=False):
                 m =ResNet(channel)
-                for epoch in tqdm(range(totalepoch),desc="epoch"):
+                for epoch in tqdm(range(totalepoch),desc="----epoch",position=2,leave=False):
                     with torch.inference_mode():
                         result = get_LinearRegion_2D(
                             m,
                             initialHyperLinearRegion,
                             # seeEachCut=True
+                            tqdm_layer= {"desc":"------splitLayer","position":3,"leave":False},
+                            tqdm_hyperLinearRegion={"desc":"--------splitRegion","position":4,"leave":False},
                         )
                         torch.save((m.accuracy(),result),tempfolder.joinpath(f'{channel}_{epoch:02}'))
-                    m.trainModel(1000)
+                    m.trainModel(1000,tqdm_batch={"desc":"------train","position":3,"leave":False})
             
             # get region count comparison and save it 
             regionCount:dict[str,list[list]] = {}
@@ -99,13 +108,13 @@ in this experiment, every channel (tuple of integer) correspond to a single mode
             torch.save((regionCount,accuracy),tallyfile)
        
 
-    
-    ###############TODO doRegionComparison ###############
-    doRegionComparison = False
+    ############### doRegionComparison ###############
+    doRegionComparison = True
     if doRegionComparison:
-        srcfolder = max(Path("temp").joinpath(namespace,"..").iterdir(),
+        srcfolder = sorted(Path("temp").joinpath(namespace,"..").iterdir(),
                         key= lambda p: int(p.stem.split('_')[-1]),
-                        )
+                        reverse=True
+                        )[1]
         print(f">>> reading from {srcfolder}")
         print(f">>> writing to {resultfolder}")
 

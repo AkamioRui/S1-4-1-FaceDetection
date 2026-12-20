@@ -65,13 +65,18 @@ class ResNet(torch.nn.Module):
         result = self.linear[-1](result)
         return result
         
-    def trainModel(self,batch_size:int):
+    def trainModel(
+            self,
+            batch_size:int,
+            *,
+            tqdm_batch:dict=dict({"desc":"trainModel_batchnumber"})
+        ):
         """
         train for a single epoch
         """
         dataloader = torch.utils.data.DataLoader(self.data_train,batch_size)
         
-        for data,target in tqdm.tqdm(dataloader,desc="batch"):
+        for data,target in tqdm.tqdm(dataloader,**tqdm_batch):
             data = data.to(device=self.device,dtype=self.dtype)
             target = target.to(device=self.device)
 

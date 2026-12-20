@@ -220,7 +220,7 @@ if __name__ == '__main__':
     )
         
 
-
+    # TODO fix result path
 
 # how to create my own dataloader
 """ old code

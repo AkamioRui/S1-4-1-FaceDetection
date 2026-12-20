@@ -1,3 +1,7 @@
 myDataset/**
 result/**
+!result/backup/
+!result/backup/**
 temp/**
+!temp/backup/
+!temp/backup/**

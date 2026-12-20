@@ -451,8 +451,8 @@ def get_LinearRegion_2D(
         initialHyperLinearRegion_2D:HyperLinearRegion_2D,
         *,
         seeEachCut:bool=False,
-        tqdm_layer:str = "layer",
-        tqdm_hyperLinearRegion:str="hyperLinearRegion"
+        tqdm_layer=dict({"desc":"get_LinearRegion_2D_layer",}),
+        tqdm_hyperLinearRegion=dict({"desc":"get_LinearRegion_2D_hyperLinearRegion",}),
     )->list[list[LinearOutput_2D]]:
     """
     Args:
@@ -470,7 +470,7 @@ def get_LinearRegion_2D(
     
     # main process
     prev_layer_output:HyperLinearOutput_2D = HyperLinearOutput_2D([initialHyperLinearRegion_2D])
-    for layer,layer_idx in tqdm.tqdm(zip(linear_layer,range(len(linear_layer))),desc=tqdm_layer):
+    for layer,layer_idx in tqdm.tqdm(zip(linear_layer,range(len(linear_layer))),**tqdm_layer):
         
         result_layer:list[LinearOutput_2D] # contains the result_node for each node
         result_layer = [LinearOutput_2D() for _ in range(layer.out_features)]
@@ -479,7 +479,7 @@ def get_LinearRegion_2D(
         layer_output= HyperLinearOutput_2D()
 
         # fills in each result_node in result_layer and fill in layer_output
-        for prev_layer_hyperlinear in tqdm.tqdm(prev_layer_output,desc=tqdm_hyperLinearRegion):
+        for prev_layer_hyperlinear in tqdm.tqdm(prev_layer_output,**tqdm_hyperLinearRegion):
             layer_linear:torch.Tensor # linear function for each node BEFORE ReLU and shorcut
             layer_linear=layer.weight@prev_layer_hyperlinear.linear.linear
             layer_linear[:,2] = layer_linear[:,2]-layer.bias
@@ -491,21 +491,8 @@ def get_LinearRegion_2D(
 
             # append to result_node in each result_layer and update layer_output_fragment
             for result_node,node_idx in zip(result_layer,range(len(result_layer))):                
-
-                
                 node_linear = Linear_2D(layer_linear[node_idx])
-
-                # ############### piecewise function logic ###############
-                # r_low,r_high = prev_layer_hyperlinear.region/node_linear
-                # if layer_idx ==0 or layer_idx== len(linear_layer)-1: # doesnt have shortcut connection
-                #     l_low = Linear_2D([0,0,0]) if layer_idx ==0 else node_linear
-                #     l_high = node_linear
-                # else: # have shortcut connection
-                #     prev_layer_node_linear = Linear_2D(prev_layer_hyperlinear.linear.linear[node_idx])
-                #     l_low = prev_layer_node_linear
-                #     l_high = prev_layer_node_linear+node_linear
-
-                #(test)############## piecewise function logic ###############
+                ############### piecewise function logic ###############
                 if layer_idx ==0 : # ReLU, No Shortcut
                     def splitRegion(region,linear)->tuple[Region_2D|None,Region_2D|None]:
                         return region/linear
@@ -581,10 +568,6 @@ def get_LinearRegion_2D(
         # turn layer_output to prev_layer_output
         prev_layer_output = layer_output
         result.append(result_layer)
-
-        
-
-
     return result
 
 

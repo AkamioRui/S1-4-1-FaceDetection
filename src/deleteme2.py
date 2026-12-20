@@ -4,11 +4,12 @@ from pathlib import Path
 from re import Match
 import re
 import shutil
-from time import time
+from time import sleep, time
 from typing import NamedTuple
 from matplotlib import pyplot as plt
 
 import torch
+from tqdm import tqdm
 
 zzz = Path('zzz')
 
@@ -30,4 +31,9 @@ zzz = Path('zzz')
 
 # a = sorted(zzz.iterdir(),key=lambda p: int(p.stem.split('_')[1]), reverse=True)
 
-print(f"{torch.tensor([[1,2],[3,4]]).sum(0)=}")
+for x in tqdm(range(10),desc="layer1"):
+    for y in tqdm(range(10),desc="--layer2"):
+        for z in tqdm(range(10),desc="---layer3"):
+            for w in tqdm(range(10),desc="----layer4"):
+                for v in tqdm(range(10),desc="-----layer5"):
+                    sleep(0.0001)

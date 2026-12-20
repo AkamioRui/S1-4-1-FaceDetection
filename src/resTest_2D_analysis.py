@@ -482,24 +482,43 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
 
                 
                 node_linear = Linear_2D(layer_linear[node_idx])
-                r_low,r_high = prev_layer_hyperlinear.region/node_linear
 
-                ############### piecewise function logic ###############
-                if layer_idx ==0 or layer_idx== len(linear_layer)-1: # doesnt have shortcut connection
-                    l_low = Linear_2D([0,0,0]) if layer_idx ==0 else node_linear
+                # ############### piecewise function logic ###############
+                # r_low,r_high = prev_layer_hyperlinear.region/node_linear
+                # if layer_idx ==0 or layer_idx== len(linear_layer)-1: # doesnt have shortcut connection
+                #     l_low = Linear_2D([0,0,0]) if layer_idx ==0 else node_linear
+                #     l_high = node_linear
+                # else: # have shortcut connection
+                #     prev_layer_node_linear = Linear_2D(prev_layer_hyperlinear.linear.linear[node_idx])
+                #     l_low = prev_layer_node_linear
+                #     l_high = prev_layer_node_linear+node_linear
+
+                #(test)############## piecewise function logic ###############
+                if layer_idx ==0 : # ReLU, No Shortcut
+                    def splitRegion(region,linear)->tuple[Region_2D,Region_2D]:
+                        return region/linear
+                    l_low = Linear_2D([0,0,0]) 
                     l_high = node_linear
-                else: # have shortcut connection
+                elif layer_idx== len(linear_layer)-1: # No ReLU, No Shortcut
+                    def splitRegion(region,linear)->tuple[Region_2D,Region_2D]:
+                        return region,None
+                    l_low = node_linear
+                    l_high = node_linear #never used,formality
+                else : # ReLU, Shortcut
+                    def splitRegion(region,linear)->tuple[Region_2D,Region_2D]:
+                        return region/linear
                     prev_layer_node_linear = Linear_2D(prev_layer_hyperlinear.linear.linear[node_idx])
                     l_low = prev_layer_node_linear
                     l_high = prev_layer_node_linear+node_linear
-                
+
                 # append to result_node
+                r_low,r_high = splitRegion(prev_layer_hyperlinear.region,node_linear)
                 if r_high!=None: result_node.append(LinearRegion_2D(r_high,l_high))
                 if r_low!=None: result_node.append(LinearRegion_2D(r_low,l_low))
 
                 # split layer_output_fragment using this node
                 layer_output_fragment_raw = [
-                    (x.region/node_linear, x.linear.linear) 
+                    (splitRegion(x.region,node_linear), x.linear.linear) 
                     for x in layer_output_fragment
                 ]
                 layer_output_fragment_low = [
@@ -517,15 +536,11 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
                 layer_output_fragment = HyperLinearOutput_2D(
                     [*layer_output_fragment_low,*layer_output_fragment_high]
                 )  
-
             
             # append layer_output_fragment
             layer_output.extend(layer_output_fragment)
 
             if seeEachCut:
-                # append layer_output_fragment
-                layer_output.extend(layer_output_fragment)
-
                 
                 plt.figure(f"layer:{layer_idx}; iterating over each region",dpi=50,layout="constrained")
                 plt.get_current_fig_manager().window.setGeometry(0,0,800,400) #type:ignore
@@ -555,6 +570,8 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
         prev_layer_output = layer_output
         result.append(result_layer)
 
+        
+
 
     return result
 
@@ -571,6 +588,8 @@ if __name__ == "__main__":
     # for each different hyperparameter model
         # for each initial w and b
             # for each pair of perpendicular line in a set
+    
+    ###############TODO small model analysis ###############
     hyperParameter = [
         [5,5,5]
 
@@ -584,18 +603,22 @@ if __name__ == "__main__":
         # [80,80,80,80],
     ]
     regionCount = {}
-    """{channel_string:[regioncount]}"""
-    
+    """{channel_string:[regioncount]}"""     
     
     for channel in tqdm.tqdm(hyperParameter,desc=f"models"):
-        
         m =ResNet(channel)
-
-        # [5,5,5] store all node output in one figure {for each epoch}
         for _ in tqdm.tqdm(range(10),desc="epoch"):
+
+            
             with torch.inference_mode():
                 initialHyperLinearRegion = get_InitialRegion_2D(784)
-                result = get_LinearRegion_2D(m,initialHyperLinearRegion)
+                result = get_LinearRegion_2D(
+                    m,
+                    initialHyperLinearRegion,
+                    # seeEachCut=True
+                )
+                
+                # store all node output in one figure {for each epoch}
                 plt.figure(
                     layout="constrained",
                     figsize=(1980*3,1080*3,"px"),
@@ -606,44 +629,34 @@ if __name__ == "__main__":
                         plt.subplot(len(result),len(l),l_idx*len(l)+node_idx+1)
                         for x in node:
                             x.region.plot()
-                        tqdm.tqdm.write(f"{l_idx}{node_idx}={len(node)}")
+                        # tqdm.tqdm.write(f"{l_idx}{node_idx}={len(node)}") #deleteme
                 plt.savefig(f"result/2D_analysis/{channel}_allOutput_{_}.png")
+                # plt.show() #deleteme
                 plt.close()
                 sys.exit()
+
+                # # for [n,n,n] store only one of the last layer output
+                # # & for [n,n,n] create plot for the number of region  (part 1/2)
+                # plt.figure(
+                #     layout="constrained",
+                #     figsize=(1980*3,1080*3,"px"),
+                #     dpi=150
+                #     )
+                # for x in result_last:
+                #     x.region.plot() 
+                # plt.savefig(f"result/2D_analysis/{channel}_lastOutput_{_}.png")
+                # plt.close()
+                # sys.exit()
+
             m.trainModel(1000)
-                        
-                        
-        # # for [n,n,n] store only one of the last layer output
-        # # & for [n,n,n] create plot for the number of region  (part 1/2)
-        # for _ in tqdm.tqdm(range(10),desc="epoch"):
-        #     with torch.inference_mode():
-        #         initialHyperLinearRegion = get_InitialRegion_2D(784)
-        #         result = get_LinearRegion_2D(m,initialHyperLinearRegion)
-        #         plt.figure(
-        #             layout="constrained",
-        #             figsize=(1980*3,1080*3,"px"),
-        #             dpi=150
-        #             )
-        #         for x in result[len(result)-1][0]:
-        #             x.region.plot()
-        #         plt.savefig(f"result/2D_analysis/{channel}_LastOutput_{_}.png")
-        #         plt.close()
-        #         regionCount[f"{channel}"] = len(result[len(result)-1][0])
-        #     m.trainModel(1000)
 
-
-        # show how each region is cut using video on [5,5,5]
-
-            
-         
         
+        # # # for [n,n,n] create plot for the number of region  (part 2/2)
+        # plt.figure()
+        # for channel,value in regionCount.items():
+        #     plt.plot(value, label=channel)
+        # plt.savefig(f"result/2D_analysis/regionComparison.png")
+        # plt.close()
 
-    
-    # # for [n,n,n] create plot for the number of region  (part 2/2)
-    # plt.figure()
-    # for channel,value in regionCount.items():
-    #    plt.plot(value, label=channel)
-    # plt.savefig(f"result/2D_analysis/regionComparison.png")
-  
   
 

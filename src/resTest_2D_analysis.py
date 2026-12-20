@@ -1,4 +1,7 @@
+from datetime import datetime
 from math import inf, isinf
+import os
+from pathlib import Path
 import sys
 from typing import Any, NamedTuple, Sequence, TypedDict
 
@@ -443,12 +446,21 @@ def get_InitialRegion_2D(in_dim:int)->HyperLinearRegion_2D:
         
     return HyperLinearRegion_2D(region,hyperlinear)
 
-def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegion_2D,seeEachCut:bool=False)->list[list[LinearOutput_2D]]:
+def get_LinearRegion_2D(
+        model:ResNet,
+        initialHyperLinearRegion_2D:HyperLinearRegion_2D,
+        *,
+        seeEachCut:bool=False,
+        tqdm_layer:str = "layer",
+        tqdm_hyperLinearRegion:str="hyperLinearRegion"
+    )->list[list[LinearOutput_2D]]:
     """
     Args:
         model(ResNet): the model to be analyzed. this is taylored to the ResNet model defined in resTest_model.py
         initialHyperLinearRegion_2D: input from get_InitialRegion_2D. Split so that get_InitialRegion_2D is reachable
         seeEachCut(bool): this will send a figure showing per layer how each region from the combined region of the previous layer is divided
+        tqdm_layer(str):message for tqdm
+        tqdm_hyperLinearRegion(str):message for tqdm
     Returns:
         list(list(layer_idx,output_idx)): each entry is list of (the region, and its linear function). linear function is after relu and shortcut connections(if that layer have shorcut connection)
     """
@@ -458,7 +470,7 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
     
     # main process
     prev_layer_output:HyperLinearOutput_2D = HyperLinearOutput_2D([initialHyperLinearRegion_2D])
-    for layer,layer_idx in tqdm.tqdm(zip(linear_layer,range(len(linear_layer))),desc="layer"):
+    for layer,layer_idx in tqdm.tqdm(zip(linear_layer,range(len(linear_layer))),desc=tqdm_layer):
         
         result_layer:list[LinearOutput_2D] # contains the result_node for each node
         result_layer = [LinearOutput_2D() for _ in range(layer.out_features)]
@@ -467,7 +479,7 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
         layer_output= HyperLinearOutput_2D()
 
         # fills in each result_node in result_layer and fill in layer_output
-        for prev_layer_hyperlinear in tqdm.tqdm(prev_layer_output,desc="hyperLinearRegion"):
+        for prev_layer_hyperlinear in tqdm.tqdm(prev_layer_output,desc=tqdm_hyperLinearRegion):
             layer_linear:torch.Tensor # linear function for each node BEFORE ReLU and shorcut
             layer_linear=layer.weight@prev_layer_hyperlinear.linear.linear
             layer_linear[:,2] = layer_linear[:,2]-layer.bias
@@ -495,17 +507,17 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
 
                 #(test)############## piecewise function logic ###############
                 if layer_idx ==0 : # ReLU, No Shortcut
-                    def splitRegion(region,linear)->tuple[Region_2D,Region_2D]:
+                    def splitRegion(region,linear)->tuple[Region_2D|None,Region_2D|None]:
                         return region/linear
                     l_low = Linear_2D([0,0,0]) 
                     l_high = node_linear
                 elif layer_idx== len(linear_layer)-1: # No ReLU, No Shortcut
-                    def splitRegion(region,linear)->tuple[Region_2D,Region_2D]:
+                    def splitRegion(region,linear)->tuple[Region_2D|None,Region_2D|None]:
                         return region,None
                     l_low = node_linear
                     l_high = node_linear #never used,formality
                 else : # ReLU, Shortcut
-                    def splitRegion(region,linear)->tuple[Region_2D,Region_2D]:
+                    def splitRegion(region,linear)->tuple[Region_2D|None,Region_2D|None]:
                         return region/linear
                     prev_layer_node_linear = Linear_2D(prev_layer_hyperlinear.linear.linear[node_idx])
                     l_low = prev_layer_node_linear
@@ -584,15 +596,9 @@ def get_LinearRegion_2D(model:ResNet,initialHyperLinearRegion_2D:HyperLinearRegi
 #     pass
 
 if __name__ == "__main__":
-    # 2D test
-    # for each different hyperparameter model
-        # for each initial w and b
-            # for each pair of perpendicular line in a set
-    
-    ###############TODO small model analysis ###############
     hyperParameter = [
-        [5,5,5]
-
+        [5,5,5],
+        [10,10,10,10]
         # [16,16,16,16],
         # [32,32,32,32],
         # [64,64,64,64],
@@ -602,61 +608,150 @@ if __name__ == "__main__":
         # [60,60,60,60],
         # [80,80,80,80],
     ]
-    regionCount = {}
-    """{channel_string:[regioncount]}"""     
-    
-    for channel in tqdm.tqdm(hyperParameter,desc=f"models"):
-        m =ResNet(channel)
-        for _ in tqdm.tqdm(range(10),desc="epoch"):
 
-            
-            with torch.inference_mode():
-                initialHyperLinearRegion = get_InitialRegion_2D(784)
-                result = get_LinearRegion_2D(
-                    m,
-                    initialHyperLinearRegion,
-                    # seeEachCut=True
-                )
-                
-                # store all node output in one figure {for each epoch}
-                plt.figure(
-                    layout="constrained",
-                    figsize=(1980*3,1080*3,"px"),
-                    dpi=150
-                    )
-                for l,l_idx in zip(result,range(len(result))):
-                    for node, node_idx in zip(l,range(len(l))):
-                        plt.subplot(len(result),len(l),l_idx*len(l)+node_idx+1)
-                        for x in node:
-                            x.region.plot()
-                        # tqdm.tqdm.write(f"{l_idx}{node_idx}={len(node)}") #deleteme
-                plt.savefig(f"result/2D_analysis/{channel}_allOutput_{_}.png")
-                # plt.show() #deleteme
-                plt.close()
-                sys.exit()
+    # for each different hyperparameter model
+        # for each initial w and b
+            # for each pair of perpendicular line in a set
 
-                # # for [n,n,n] store only one of the last layer output
-                # # & for [n,n,n] create plot for the number of region  (part 1/2)
-                # plt.figure(
-                #     layout="constrained",
-                #     figsize=(1980*3,1080*3,"px"),
-                #     dpi=150
-                #     )
-                # for x in result_last:
-                #     x.region.plot() 
-                # plt.savefig(f"result/2D_analysis/{channel}_lastOutput_{_}.png")
-                # plt.close()
-                # sys.exit()
-
-            m.trainModel(1000)
-
+    ###############TODO get data ###############
+    # TODO crank epoch to 50
+    get_data = False
+    if get_data:
+        folder = Path("temp/2D_analysis"+ datetime.now().strftime(r"_%Y%m%d_%H%M%S"))
+        folder.mkdir(parents=True)
+        print(f">>> writing to {folder}")
         
-        # # # for [n,n,n] create plot for the number of region  (part 2/2)
-        # plt.figure()
-        # for channel,value in regionCount.items():
-        #     plt.plot(value, label=channel)
-        # plt.savefig(f"result/2D_analysis/regionComparison.png")
+
+        initialHyperLinearRegion = get_InitialRegion_2D(784)
+        for channel in tqdm.tqdm(hyperParameter,desc=f"models"):
+            m =ResNet(channel)
+            
+            
+            for epoch in tqdm.tqdm(range(10),desc="epoch"):
+                with torch.inference_mode():
+                    result = get_LinearRegion_2D(
+                        m,
+                        initialHyperLinearRegion,
+                        # seeEachCut=True
+                    )
+                    torch.save((m.accuracy(),result),folder.joinpath(f'{channel}_{epoch:02}'))
+                    
+                m.trainModel(1000)
+    
+    ###############TODO doRegionComparison ###############
+    doRegionComparison = True
+    if doRegionComparison:
+        srcfolder = max(Path("temp").glob(r"2D_analysis*"),
+                        key= lambda p: int(p.stem.split('_')[-1]),
+                        )
+        print(f">>> reading from {srcfolder}")
+
+        folder = Path("result").joinpath(*srcfolder.parts[1:])
+        folder.mkdir(parents=True,exist_ok=True)
+        print(f">>> writing to {folder}")
+
+        ############### region count comparison and accuracy comparisson ###############
+        regionCount:dict[str,list] = {}
+        accuracy:dict[str,list] = {}
+        for file in srcfolder.iterdir():
+            # identify the channel from file
+            channel,epoch = file.stem.split("_")
+            epoch = int(epoch)
+
+            # dependency(append regionCount and accuracy):
+            # make sure regionCount[channel] & accuracy[channel] exist
+            if channel not in regionCount: 
+                regionCount[channel] = []
+                accuracy[channel] = []
+            assert len(regionCount[channel]) == epoch, f"supposed to be at {len(regionCount[channel])} jumped to {epoch}"
+
+            # append regionCount and accuracy
+            acc,result = torch.load(file,weights_only=False)
+            acc:float
+            result:list[list[LinearOutput_2D]]   
+            regionCount[channel].append(len(result[-1][0]))
+            accuracy[channel].append(acc)
+        # <<< setting up figure
+        plt.figure(
+            layout="constrained",
+            figsize=(1080*3,1080,"px"),
+            dpi=150
+        )
+        # +++ accuracy over epoch  
+        plt.subplot(1,3,1)
+        for channel,value in accuracy.items():
+            plt.plot(value,'-o',label=channel)
+        plt.legend()
+        plt.ylabel("accuracy")
+        plt.xlabel("epoch")
+        # +++ regionCount over epoch 
+        plt.subplot(1,3,2)
+        for channel,value in regionCount.items():
+            plt.plot(value,'-o',label=channel)
+        plt.legend()
+        plt.ylabel("regionCount")
+        plt.xlabel("epoch")
+        # +++ regionCount over -log(1-accuracy)
+        plt.subplot(1,3,3)
+        for channel,value in regionCount.items():
+            points = torch.tensor([accuracy[channel],value])
+            points[0,:] = -torch.log10(1-points[0,:])
+            idx = points[0,:].argsort()
+            points = points[:,idx].to(device="cpu")
+            plt.plot(points[0,:],points[1,:],'-o',label=channel)
+        plt.legend()
+        plt.ylabel("regionCount")
+        plt.xlabel("-log10(1-accuracy)")
+        # >>> save and close figure
+        _folder = folder.joinpath("regionCount")
+        _folder.mkdir(exist_ok=True)
+        plt.savefig(_folder.joinpath("figure.jpg"))
+        with open(_folder.joinpath("README.txt"),'w') as fd:
+            fd.write("""
+in this experiment, every channel correspond to a single model. Unlike what the paper did, our only test each hyperparameter of the model only once. every model uses the same 2D input hyperplane that slice the [0,1]^in_dim input space. the same number of epoch are provided for each model
+""")
+        plt.show() #deleteme
+        plt.close()
+
+    ###############TODO doRegionDisplay ###############
+        # plt.figure(
+        #     layout="constrained",
+        #     figsize=(1980*3,1080*3,"px"),
+        #     dpi=150
+        #     )
+        # for l,l_idx in zip(result,range(len(result))):
+        #     for node, node_idx in zip(l,range(len(l))):
+        #         plt.subplot(len(result),len(l),l_idx*len(l)+node_idx+1)
+        #         for x in node:
+        #             x.region.plot()
+        #         # tqdm.tqdm.write(f"{l_idx}{node_idx}={len(node)}") #deleteme
+        # plt.savefig(f"result/2D_analysis/{channel}_allOutput_{_}.png")
+        # # plt.show() #deleteme
         # plt.close()
+        # # sys.exit() #deleteme
+
+
+                
+
+        # torch.load((m.accuracy(),result),folder.joinpath(f'{channel}_{epoch:02}'))
+        # acc:float
+        # result:list[list[LinearOutput_2D]]
+
+
+        # # first pass
+        # a = 1
+        # b = 3
+        # torch.save((a,b),"deleteme.tmp")
+
+        # # second pass
+        # a:int
+        # b:int
+        # a,b=(torch.load("deleteme.tmp"))
+        # print(f"{a,b=}")
+
+    sys.exit()
+
+    
 
   
 

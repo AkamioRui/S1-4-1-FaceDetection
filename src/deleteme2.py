@@ -1,40 +1,33 @@
-# from typing import NamedTuple, TypedDict
+from datetime import datetime
+import os
+from pathlib import Path
+from re import Match
+import re
+import shutil
+from time import time
+from typing import NamedTuple
+from matplotlib import pyplot as plt
 
-# from matplotlib.colors import ListedColormap
-# from pyparsing import Regex, line
-# import torch
-# from matplotlib import pyplot as plt
-# from resTest_2D_analysis import HyperLinear_2D,Linear_2D, Region_2D
-# from resTest_model import ResNet
+import torch
 
-# r = Region_2([[ 0.7963, -0.0443],
-#         [ 0.7184, -0.2711],
-#         [-0.0439, -0.7167],
-#         [-0.7963,  0.0443],
-#         [-0.7184,  0.2711],
-#         [ 0.0439,  0.7167]])
-# l = Linear_2D([0.62,-0.21,-0.5])
-# rr = r/l
-# for ri,i in zip(rr,range(len(rr))):
-    
-#     if ri != None:
-#         ri.plot()
-#     else:
-#         plt.plot([0,0])
-#         plt.fill([0,0])
-# plt.show()
+zzz = Path('zzz')
 
-# linear_layer = [m for m in ResNet([4,4,4]).linear.modules() if isinstance(m,torch.nn.Linear)]
-# print(f"{linear_layer[0].weight.shape=}")
+# # write to zzz
+# zzz.mkdir(parents=True,exist_ok=True)
+# for idx in range(10):
+#     torch.save(("content",idx),zzz.joinpath(f"{idx}.bin"))
 
-# a = HyperLinear_2D(torch.zeros(0,3))
-# b = HyperLinear_2D(torch.cat([a.linear,torch.zeros(1,3)],0))
-# print(a)
-# print(b)
 
-p={
-    "a":2,
-    "b":4
-}
-for a,b in p.items():
-    print(a,b)
+# # read from zzz
+# for x in zzz.iterdir():
+#     print(f"{torch.load(x)=}")
+
+# # # write to zzz
+# shutil.rmtree(zzz)
+# zzz.mkdir(parents=True)
+# for idx in range(10):
+#     zzz.joinpath(f"hh_{idx:02}").mkdir(exist_ok=True)
+
+# a = sorted(zzz.iterdir(),key=lambda p: int(p.stem.split('_')[1]), reverse=True)
+
+print(f"{torch.tensor([[1,2],[3,4]]).sum(0)=}")

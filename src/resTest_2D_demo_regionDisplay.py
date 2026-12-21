@@ -9,10 +9,14 @@ if (_:=str(Path(__file__).parent)) not in sys.path:
 
 from datetime import datetime
 import torch
+torch.set_default_device(torch.accelerator.current_accelerator())
+
 
 from resTest_2D_analysis import ResNet,get_InitialRegion_2D,get_LinearRegion_2D,LinearOutput_2D
 from matplotlib import pyplot as plt
 from tqdm import tqdm   
+
+
 
 
 # %% initialize parameter
@@ -41,7 +45,8 @@ if "__main__" == __name__:
     in this experiment, every channel (tuple of integer) correspond to a single model. every model uses the same 2D input hyperplane that slice the [0,1]^in_dim input space. the same number of epoch ({totalepoch}) are provided for each model. the region count and accuracy is obtained from averaging both result over {totalRep} repetition. so that each model tries different weigth and bias, but the 2D input still the same. Unlike what the paper did, we didn't merge region with the same gradient due to time constraint.
     """)
 
-    # %% create data, store to tempfolder
+
+    # %% (skip if data is present) create data, store to tempfolder
 
       # 1 repetition (cus how you gon average region)f
     # for each model
@@ -50,40 +55,43 @@ if "__main__" == __name__:
     #   at first epoch, display every train(6000) (use hook) 
     #   at later epoch, display at the end of epoch
 
-    # TODO Uncomment me
     initialregion = get_InitialRegion_2D(784)
+    print(f"{initialregion.linear.linear.device=}")
+    print(f"{initialregion.region.region.device=}")
+    
     for channel in tqdm(hyperParameter,desc="models"):
         m = ResNet(channel)
 
-        # TODO Uncomment me
-        # # 0th epoch => save at *_0
-        # torch.save(
-        #     get_LinearRegion_2D(m,initialregion,
-        #         tqdm_layer={ "desc": "--layer","leave":False},
-        #         tqdm_hyperLinearRegion={ "desc": "----region","leave":False}),
-        #     resultfolder.joinpath(f"{channel}_{0:03}"),
-        # )
+        
+        # 0th epoch => save at *_0
+        result = get_LinearRegion_2D(m,initialregion,
+            tqdm_layer={ "desc": "--layer","leave":False},
+            tqdm_hyperLinearRegion={ "desc": "----region","leave":False}
+            )
+        torch.save(
+            result,
+            tempfolder.joinpath(f"{channel}_{0:03}"),
+        )
 
         # 1st epoch => train once (with hook to save at *_0_idx)
         idx = 1
         def hook(Module, _grad_in, _grad_out):
-            tqdm.write(f"from hook")
             global idx
+            
             result = get_LinearRegion_2D(m,initialregion,
                 tqdm_layer={ "desc": "--layer","leave":False},
                 tqdm_hyperLinearRegion={ "desc": "----region","leave":False}
                 )
             torch.save(
                 result,
-                resultfolder.joinpath(f"{channel}_{1:03}-{idx:03}"),
+                tempfolder.joinpath(f"{channel}_{1:03}-{idx:03}"),
             )
             idx = idx + 1
         h = m.register_full_backward_hook(hook)
-        print(f"{m._backward_hooks=}")
-        sys.exit() #deleteme
         m.trainModel(6000,tqdm_batch={ "desc": "--training","leave":False})
         h.remove()
 
+        
         # rest of epoch  => save at *_idx
         for idx in range(1,totalepoch):
             idx += 1
@@ -96,8 +104,8 @@ if "__main__" == __name__:
                 tempfolder.joinpath(f"{channel}_{idx:03}"),
             )
 
-    # %% render data in tempfolder to 
-    sys.exit()
+    # %% render data in tempfolder to resultfolder
+    
 
 
 

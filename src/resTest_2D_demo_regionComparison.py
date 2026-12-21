@@ -11,14 +11,14 @@ if __name__ == "__main__":
             # for each initial w and b
                 # for each pair of perpendicular line in a set
     hyperParameter = [
-        # [5,5,5],
-        [16,16,16,16],
-        [32,32,32,32],
+        [5,5,5],
+        # [16,16,16,16],
+        # [32,32,32,32],
         # [64,64,64,64],# my ram insufficient
         # [128,128,128,128], #my ram insufficient
-        [20,20,20],
-        [40,40,40],
-        [60,60,60],
+        # [20,20,20],
+        # [40,40,40],
+        # [60,60,60],
         # [80,80,80],# my ram insufficient
     ]
     totalepoch = 10
@@ -49,7 +49,7 @@ one thing we can see is that number of region at initialization is very high com
                 
     
     ############### get data ###############
-    get_data = False
+    get_data = True
     if get_data:
         print(f">>> writing data to tempfolder:{tempfolder}")
         

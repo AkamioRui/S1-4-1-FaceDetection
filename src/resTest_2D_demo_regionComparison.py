@@ -23,6 +23,7 @@ if __name__ == "__main__":
     ]
     totalepoch = 10
     totalRep = 5
+
     # while the result of this file appear in temp and result, it will be under the folder "namespace/"
     namespace = Path(Path(__file__).stem).joinpath(datetime.now().strftime(r"%Y%m%d%H%M%S"))
     resultfolder = Path("result").joinpath(namespace)
@@ -33,7 +34,7 @@ if __name__ == "__main__":
 
     with open(Path("result").joinpath(namespace,"README.txt"),'w') as fd:
         fd.write(f"""
-in this experiment, every channel (tuple of integer) correspond to a single model. every model uses the same 2D input hyperplane that slice the [0,1]^in_dim input space. the same number of epoch ({totalepoch}) are provided for each model. the region count and accuracy is obtained from averaging both result over {totalRep} repetition. so that each model tries different weigth and bias, but the 2D input still the same.
+in this experiment, every channel (tuple of integer) correspond to a single model. every model uses the same 2D input hyperplane that slice the [0,1]^in_dim input space. the same number of epoch ({totalepoch}) are provided for each model. the region count and accuracy is obtained from averaging both result over {totalRep} repetition. so that each model tries different weigth and bias, but the 2D input still the same. Unlike what the paper did, we didn't merge region with the same gradient due to time constraint.
 [16,16,16,16],
 [32,32,32,32],
 # [64,64,64,64],# too big

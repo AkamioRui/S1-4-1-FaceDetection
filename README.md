@@ -12,6 +12,8 @@
 this test rediscover the empirical findings that the output of all node in a fully connected model (with ReLU) are all piecewise linear function. it also discover that some learning method took too long to aggregate.
 - TODO review xyTest
 
+
+
 ## running resTest_2D 
 
 - only run `resTest_*demo*` the rest are library files
@@ -23,6 +25,8 @@ this test rediscover the empirical findings that the output of all node in a ful
 ```
 ```py
 - ###############TODO doRegionComparison ###############
-    doRegionComparison = True #
+    doRegionComparison = True #this render the figure
 ```
 
+
+hi

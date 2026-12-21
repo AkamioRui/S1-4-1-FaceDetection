@@ -56,7 +56,7 @@ class ResNet(torch.nn.Module):
         """lr = 1E-3"""
         self.loss = torch.nn.CrossEntropyLoss(reduction='sum')
                 
-    def __call__(self,input:torch.Tensor)->torch.Tensor:
+    def forward(self,input:torch.Tensor)->torch.Tensor:
         result = input
         
         result = self.linear[0](result)

@@ -40,6 +40,7 @@ class HyperLinear_2D:
             self.linear = WnB.clone()
         else: 
             self.linear = torch.tensor(WnB)
+        self.linear = self.linear.detach()
         assert self.linear.shape.__len__() == 2, f"{self.linear.shape=} should be (N,3)"    
         assert self.linear.shape[1] == 3, f"{self.linear.shape=} should be (N,3)"    
     def __call__(self,x:torch.Tensor):
@@ -52,7 +53,7 @@ class HyperLinear_2D:
             out(tensor(...,N)):  = (...,0)*a + (...,1)*b - c.
         """
         x = torch.nn.functional.pad(x,(0,1),value=-1.)
-        return x @ self.linear.permute(1,0)
+        return (x @ self.linear.permute(1,0)).detach()
     def __repr__(self):
         body = "\n".join([f"[{w[0]:.2g}*x  {w[1]:+.2g}*y  {-w[2]:+.2g}]" for w in self.linear])
         return "[\n"+body+"\n]"
@@ -83,6 +84,7 @@ class Linear_2D:
             self.linear = WnB.clone()
         elif isinstance(WnB,Sequence): 
             self.linear = torch.tensor(WnB)
+        self.linear = self.linear.detach()
         assert self.linear.shape == (3,), f"{self.linear.shape=} should be (3,)"    
     def __call__(self,x:torch.Tensor):
         r"""
@@ -94,7 +96,7 @@ class Linear_2D:
             out(tensor(...,1)):  = (...,0)*a + (...,1)*b - c.
         """
         x = torch.nn.functional.pad(x,(0,1),value=-1.)
-        return x @ self.linear
+        return (x @ self.linear).detach()
     def plot(self,boundary:"Region_2D",*,alwaysShow:bool=False,**kwargs):
         if self.linear[0] == 0 and  self.linear[1] == 0 :
             plt.plot([],**kwargs)

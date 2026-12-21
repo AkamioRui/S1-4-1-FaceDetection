@@ -6,8 +6,9 @@
     - if you want to pass a tensor as dataset, cast to *pytorch.utils.data.TensorDataset(t1,t2)*. each *next*  return *(t1 slice, t2 slice)*
 
 - `nn.Module` subclass (here called torch layer) 
-    - `torch_layer(x) -> any(but usually torch.Tensor)` takes tensor input x, output a tensor(which has *grad_fn* attr) 
+    - `torch_layer(x) -> any(but usually torch.Tensor)` takes tensor input x, output a tensor. this tensor will record the operation performed to it (in *grad_fn* attr)
         - nn.Module has overwrite __call__ which inside call forward. so need to define *forward()*
+    - backward hook work by modifying the grad_fn of the output tensor to add 2 node, each signaling the start and end of a module operation, where it will contain the hook registered 
     
 
 # tensor

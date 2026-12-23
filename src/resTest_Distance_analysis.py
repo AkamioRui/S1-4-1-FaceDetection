@@ -215,7 +215,7 @@ if __name__=="__main__":
         list_channel.add(file.stem.split('_')[0])
     list_channel = list(list_channel)
 
-#  (unit) per channel hist
+# %% (1/4) per channel hist
     # per channel hist
     def make_hist(channel):
         # load data
@@ -246,11 +246,13 @@ if __name__=="__main__":
         plt.savefig(resultFolder.joinpath(f'{channel}_hist'))
     for channel in list_channel:
         make_hist(channel)
-#  (unit) aggregate channel figure::load data
-    # aggregate channel figure
 
-    # make_aggregate_figure()
-    # def make_aggregate_figure():
+    def make_aggregate_figure():
+        pass
+#  %% (2/4) aggregate channel figure::load data
+    # aggregate channel figure
+    
+    
         
         # load data
         data:torch.Tensor # [channel,rep,epoch]->avg
@@ -279,12 +281,15 @@ if __name__=="__main__":
         data:torch.Tensor = torch.stack(channel_rep_epoch,dim=0)
         # print(f"{data.shape=}") #1,3,20
         
-# (unit) aggregate channel figure::plot dist over neuron
+        # %% (3/4) aggregate channel figure::plot dist over neuron
         # subplot[epoch], dist over neuron(from channel) 
+        _fig_setting = dict(fig_setting)
+        _fig_setting.pop("figsize")
         fig,axs = plt.subplots(
             ceil(data.shape[2]/5),5,
             squeeze=False,
-            **fig_setting
+            figsize= (1980*2,1080*2,"px"),
+            **_fig_setting
         )
         for epoch_idx,ax in zip(range(data.shape[2]),axs.flat):
             ax:matplotlib.axes.Axes
@@ -304,10 +309,12 @@ if __name__=="__main__":
         
         plt.savefig(resultFolder.joinpath(f"distOverNeuron"))
         
-# (unit) aggregate channel figure::plot dist*neuron over epoch
+        # %% (4/4) aggregate channel figure::plot dist*neuron over epoch
         
         # dist*neuron over epoch
+        
         plt.figure(**fig_setting)
+        
         plt.ylabel("(distance2boundary)*neuron")
         plt.xlabel("epoch")
         for c_idx in range(len(list_channel)):
@@ -319,8 +326,8 @@ if __name__=="__main__":
         plt.legend()
         # plt.show() #deletem
         plt.savefig(resultFolder.joinpath(f"distOverEpoch"))
-
-  
+# %% documentation
+    # make_aggregate_figure()
     # documentation
     with open(resultFolder.joinpath("README.txt"),'w') as fd:
         fd.write(f"""
@@ -328,7 +335,13 @@ the main process is sampling {totalpoints} points, and calculating its distance 
 
 for comparison, we will run this algorithm on the following channel (the number of output each layer) {hyperParameter} number and size of channel, on top of that and finally this while process is repeated {totalRep} times to account variation in weight and biases.
 
-in this experiment, every channel (tuple of integer) correspond to a single model. every model uses the same 2D input hyperplane that slice the [0,1]^in_dim input space. the same number of epoch ({totalEpoch}) are provided for each model. the region count and accuracy is obtained from averaging both result over {totalRep} repetition. so that each model tries different weigth and bias, but the 2D input still the same. Unlike what the paper did, we didn't merge region with the same gradient due to time constraint.
+the model is first evaluated at initializaion.Then for the first epoch, the model is evaluated every step (10 times). The epoch after it are only evaluated at the end of that epoch.
+
+from histogram from each channel. it seems that there is little variance between sample. training seems to slightly increases the variance. 
+
+from distOverEpoch, similar to the paper's finding, the distance * neuron seems to increase as early training proceed and then platue or start to decrease.
+
+from distOverNeuron, across model the distance * neuron appears to be roughly the same. altough model that uses more layer seem to have higher variance, it could even have slightly higher mean
 
 
 """)
@@ -347,3 +360,5 @@ in this experiment, every channel (tuple of integer) correspond to a single mode
 
   
 
+
+# %%

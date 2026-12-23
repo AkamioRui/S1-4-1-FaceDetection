@@ -5,7 +5,7 @@ from matplotlib import pyplot as plt
 import torch
 import torchmetrics
 import torchvision
-import tqdm
+import tqdm.auto as tqdm
 
 torch.set_default_device(torch.accelerator.current_accelerator())
 torch.set_default_dtype(torch.float64)
